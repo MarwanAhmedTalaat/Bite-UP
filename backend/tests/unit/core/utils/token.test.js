@@ -145,4 +145,24 @@ describe("Token Utility", () => {
             );
         });
     });
+
+    describe("generateAccessToken", () => {
+        it("should sign an access token with the user, role, and session claims", () => {
+            const accessToken = token.generateAccessToken(
+                "user-123",
+                "customer",
+                "session-456"
+            );
+            const decoded = token.verifyAccessToken(accessToken);
+
+            expect(decoded).toEqual(
+                expect.objectContaining({
+                    userId: "user-123",
+                    role: "customer",
+                    sessionId: "session-456",
+                })
+            );
+            expect(decoded.exp).toBeGreaterThan(Math.floor(Date.now() / 1000));
+        });
+    });
 });

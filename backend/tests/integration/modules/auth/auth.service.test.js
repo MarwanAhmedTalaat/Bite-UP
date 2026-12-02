@@ -1,0 +1,967 @@
+
+const crypto = require("crypto");
+const mongoose = require("mongoose");
+const bcrypt = require("bcrypt");
+
+const authService = require("../../../../src/modules/auth/auth.service");
+const userRepo = require("../../../../src/modules/user/user.repository");
+const userAuthRepo = require("../../../../src/modules/auth/userAuth.repository");
+const sessionService = require("../../../../src/modules/session/session.service");
+const token = require("../../../../src/core/utils/token");
+const googleAuth = require("../../../../src/core/utils/googleAuth");
+const authEmail = require("../../../../src/core/services/mailer");
+const AppError = require("../../../../src/core/utils/AppError");
+
+jest.mock("bcrypt");
+jest.mock("../../../../src/modules/user/user.repository");
+jest.mock("../../../../src/modules/auth/userAuth.repository");
+jest.mock("../../../../src/modules/session/session.service");
+jest.mock("../../../../src/core/utils/token");
+jest.mock("../../../../src/core/utils/googleAuth");
+jest.mock("../../../../src/core/services/mailer");
+
+describe("Auth Service", () => {
+    let mongoSession;
+
+    const resetSecret = "test-reset-secret";
+    const email = "marwan@example.com";
+    const otp = "A1B2C3";
+
+    const hashOtp = (value) => crypto
+        .createHmac("sha256", resetSecret)
+        .update(value.toUpperCase())
+        .digest("hex");
+
+    const registerData = {
+        firstName: "Marwan",
+        lastName: "Ahmed",
+        email: "MARWAN@example.com",
+        phone: "01012345678",
+        password: "Password123",
+    };
+
+    const loginData = {
+        identifier: "marwan@example.com",
+        password: "Password123",
+    };
+
+    const createdUser = {
+        _id: "user123",
+        firstName: "Marwan",
+        lastName: "Ahmed",
+        avatar: null,
+        role: "customer",
+        accountStatus: "active",
+        isDeleted: false,
+    };
+
+    const userAuthMock = {
+        _id: "auth123",
+        userId: "user123",
+        email,
+        phone: "+201012345678",
+        passwordHash: "hashedPassword123",
+    };
+
+    const createdSessionMock = {
+        _id: "session123",
+        userId: "user123",
+    };
+
+    const resetUserAuth = (overrides = {}) => ({
+        ...userAuthMock,
+        resetOtpHash: hashOtp(otp),
+        resetOtpExpiresAt: new Date(Date.now() + 5 * 60 * 1000),
+        resetOtpAttempts: 0,
+        resetOtpVerifiedAt: new Date(),
+        ...overrides,
+    });
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+
+        process.env.SALT = "10";
+        process.env.RESET_OTP_SECRET = resetSecret;
+
+        mongoSession = {
+            withTransaction: jest.fn(async (callback) => callback()),
+            endSession: jest.fn().mockResolvedValue(undefined),
+        };
+
+        jest.spyOn(mongoose, "startSession")
+            .mockResolvedValue(mongoSession);
+
+        bcrypt.hash.mockResolvedValue("hashedPassword123");
+        bcrypt.genSalt.mockResolvedValue("generatedSalt");
+        bcrypt.compare.mockResolvedValue(true);
+
+        userAuthRepo.getUserAuthByEmail.mockResolvedValue(null);
+        userAuthRepo.getUserAuthByPhone.mockResolvedValue(null);
+        userAuthRepo.getUserAuthByIdentifier.mockResolvedValue(userAuthMock);
+        userAuthRepo.getUserAuthByGoogleId.mockResolvedValue(null);
+        userAuthRepo.getUserAuthByEmailForPasswordReset
+            .mockResolvedValue(resetUserAuth());
+
+        userAuthRepo.createUserAuth.mockResolvedValue({
+            userId: createdUser._id,
+        });
+
+        userAuthRepo.updateUserAuth.mockResolvedValue(resetUserAuth());
+
+        userRepo.createUser.mockResolvedValue(createdUser);
+        userRepo.getUser.mockResolvedValue(createdUser);
+
+        sessionService.createSession.mockResolvedValue({
+            session: createdSessionMock,
+            refreshToken: "refreshToken123",
+        });
+
+        sessionService.rotateRefreshToken.mockResolvedValue({
+            session: createdSessionMock,
+            refreshToken: "newRefreshToken123",
+        });
+
+        sessionService.revokeAllSessions.mockResolvedValue({
+            acknowledged: true,
+            modifiedCount: 2,
+        });
+
+        token.generateAccessToken.mockReturnValue("accessToken123");
+        googleAuth.verifyGoogleIdToken.mockResolvedValue({
+            googleId: "google123",
+            email,
+            firstName: "Marwan",
+            lastName: "Ahmed",
+            avatar: "avatar.png",
+        });
+
+        authEmail.sendMail.mockResolvedValue(undefined);
+    });
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
+
+    describe("register", () => {
+        it("should register a customer successfully", async () => {
+            const result = await authService.register(registerData);
+
+            expect(userRepo.createUser).toHaveBeenCalledWith(
+                {
+                    firstName: "Marwan",
+                    lastName: "Ahmed",
+                    role: "customer",
+                    accountStatus: "active",
+                },
+                mongoSession
+            );
+
+            expect(userAuthRepo.createUserAuth).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    userId: createdUser._id,
+                    email,
+                    phone: "+201012345678",
+                    passwordHash: "hashedPassword123",
+                }),
+                mongoSession
+            );
+
+            expect(result).toEqual({
+                message: "Account created successfully",
+            });
+        });
+
+        it("should normalize email before saving", async () => {
+            await authService.register(registerData);
+
+            expect(userAuthRepo.createUserAuth).toHaveBeenCalledWith(
+                expect.objectContaining({ email }),
+                mongoSession
+            );
+        });
+
+        it("should normalize Egyptian phone number", async () => {
+            await authService.register(registerData);
+
+            expect(userAuthRepo.createUserAuth).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    phone: "+201012345678",
+                }),
+                mongoSession
+            );
+        });
+
+        it("should hash password before saving", async () => {
+            await authService.register(registerData);
+
+            expect(bcrypt.genSalt).toHaveBeenCalledWith(10);
+            expect(bcrypt.hash).toHaveBeenCalledWith(
+                registerData.password,
+                "generatedSalt"
+            );
+        });
+
+        it("should reject existing email", async () => {
+            userAuthRepo.getUserAuthByEmail.mockResolvedValue(userAuthMock);
+
+            await expect(
+                authService.register(registerData)
+            ).rejects.toMatchObject({
+                status: 400,
+                message: "Account already exists",
+            });
+
+            expect(userRepo.createUser).not.toHaveBeenCalled();
+        });
+
+        it("should reject existing phone", async () => {
+            userAuthRepo.getUserAuthByPhone.mockResolvedValue(userAuthMock);
+
+            await expect(
+                authService.register(registerData)
+            ).rejects.toMatchObject({
+                status: 400,
+                message: "Account already exists",
+            });
+
+            expect(userRepo.createUser).not.toHaveBeenCalled();
+        });
+
+        it("should end MongoDB session after success", async () => {
+            await authService.register(registerData);
+
+            expect(mongoSession.endSession).toHaveBeenCalledTimes(1);
+        });
+
+        it("should end MongoDB session if transaction fails", async () => {
+            userRepo.createUser.mockRejectedValue(
+                new Error("User creation failed")
+            );
+
+            await expect(
+                authService.register(registerData)
+            ).rejects.toThrow("User creation failed");
+
+            expect(mongoSession.endSession).toHaveBeenCalledTimes(1);
+        });
+
+        it("should handle duplicate key errors", async () => {
+            const error = new Error("Duplicate key");
+            error.code = 11000;
+
+            userAuthRepo.createUserAuth.mockRejectedValue(error);
+
+            await expect(
+                authService.register(registerData)
+            ).rejects.toMatchObject({
+                status: 400,
+                message: "Account already exists",
+            });
+        });
+    });
+
+    describe("login", () => {
+        it("should login successfully using email", async () => {
+            const result = await authService.login(
+                loginData,
+                "device",
+                "127.0.0.1"
+            );
+
+            expect(userAuthRepo.getUserAuthByIdentifier)
+                .toHaveBeenCalledWith(email);
+
+            expect(bcrypt.compare).toHaveBeenCalledWith(
+                loginData.password,
+                userAuthMock.passwordHash
+            );
+
+            expect(sessionService.createSession).toHaveBeenCalledWith(
+                createdUser._id,
+                "device",
+                "127.0.0.1"
+            );
+
+            expect(token.generateAccessToken).toHaveBeenCalledWith(
+                createdUser._id,
+                createdUser.role,
+                createdSessionMock._id
+            );
+
+            expect(result).toEqual({
+                user: {
+                    id: createdUser._id,
+                    firstName: createdUser.firstName,
+                    lastName: createdUser.lastName,
+                    avatar: createdUser.avatar,
+                    role: createdUser.role,
+                },
+                accessToken: "accessToken123",
+                refreshToken: "refreshToken123",
+            });
+        });
+
+        it("should normalize email before searching", async () => {
+            await authService.login({
+                ...loginData,
+                identifier: " MARWAN@EXAMPLE.COM ",
+            });
+
+            expect(userAuthRepo.getUserAuthByIdentifier)
+                .toHaveBeenCalledWith(email);
+        });
+
+        it("should normalize Egyptian phone before searching", async () => {
+            await authService.login({
+                ...loginData,
+                identifier: "01012345678",
+            });
+
+            expect(userAuthRepo.getUserAuthByIdentifier)
+                .toHaveBeenCalledWith("+201012345678");
+        });
+
+        it("should preserve an already normalized Egyptian phone", async () => {
+            await authService.login({
+                ...loginData,
+                identifier: "+201012345678",
+            });
+
+            expect(userAuthRepo.getUserAuthByIdentifier)
+                .toHaveBeenCalledWith("+201012345678");
+        });
+
+        it("should reject if account does not exist", async () => {
+            userAuthRepo.getUserAuthByIdentifier.mockResolvedValue(null);
+
+            await expect(
+                authService.login(loginData)
+            ).rejects.toMatchObject({ status: 401 });
+
+            expect(sessionService.createSession).not.toHaveBeenCalled();
+        });
+
+        it("should reject incorrect password", async () => {
+            bcrypt.compare.mockResolvedValue(false);
+
+            await expect(
+                authService.login(loginData)
+            ).rejects.toMatchObject({ status: 401 });
+
+            expect(sessionService.createSession).not.toHaveBeenCalled();
+        });
+
+        it("should reject if user does not exist", async () => {
+            userRepo.getUser.mockResolvedValue(null);
+
+            await expect(
+                authService.login(loginData)
+            ).rejects.toMatchObject({ status: 403 });
+        });
+
+        it("should reject deleted accounts", async () => {
+            userRepo.getUser.mockResolvedValue({
+                ...createdUser,
+                isDeleted: true,
+            });
+
+            await expect(
+                authService.login(loginData)
+            ).rejects.toMatchObject({ status: 403 });
+        });
+
+        it.each([
+            "pending_verification",
+            "suspended",
+            "blocked",
+        ])("should reject account status %s", async (accountStatus) => {
+            userRepo.getUser.mockResolvedValue({
+                ...createdUser,
+                accountStatus,
+            });
+
+            await expect(
+                authService.login(loginData)
+            ).rejects.toMatchObject({ status: 403 });
+        });
+
+        it("should not return password hash", async () => {
+            const result = await authService.login(loginData);
+
+            expect(result.user).not.toHaveProperty("passwordHash");
+            expect(result.user).not.toHaveProperty("email");
+            expect(result.user).not.toHaveProperty("phone");
+        });
+
+        it("should propagate session creation errors", async () => {
+            sessionService.createSession.mockRejectedValue(
+                new Error("Session creation failed")
+            );
+
+            await expect(
+                authService.login(loginData)
+            ).rejects.toThrow("Session creation failed");
+
+            expect(token.generateAccessToken).not.toHaveBeenCalled();
+        });
+    });
+
+    describe("googleLogin", () => {
+        it("should create a new customer using Google", async () => {
+            const result = await authService.googleLogin(
+                "googleIdToken",
+                "device",
+                "127.0.0.1"
+            );
+
+            expect(googleAuth.verifyGoogleIdToken)
+                .toHaveBeenCalledWith("googleIdToken");
+
+            expect(userRepo.createUser).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    firstName: "Marwan",
+                    lastName: "Ahmed",
+                    avatar: "avatar.png",
+                    role: "customer",
+                    accountStatus: "active",
+                }),
+                mongoSession
+            );
+
+            expect(userAuthRepo.createUserAuth).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    userId: createdUser._id,
+                    email,
+                    googleId: "google123",
+                }),
+                mongoSession
+            );
+
+            expect(result.accessToken).toBe("accessToken123");
+        });
+
+        it("should login using an existing Google account", async () => {
+            userAuthRepo.getUserAuthByGoogleId.mockResolvedValue(userAuthMock);
+
+            const result = await authService.googleLogin("googleIdToken");
+
+            expect(userRepo.createUser).not.toHaveBeenCalled();
+            expect(sessionService.createSession).toHaveBeenCalled();
+            expect(result.accessToken).toBe("accessToken123");
+        });
+
+        it("should reject invalid Google token", async () => {
+            googleAuth.verifyGoogleIdToken.mockRejectedValue(
+                new AppError(401, "Invalid Google ID token")
+            );
+
+            await expect(
+                authService.googleLogin("invalid")
+            ).rejects.toMatchObject({ status: 401 });
+        });
+
+        it("should reject unverified Google email", async () => {
+            googleAuth.verifyGoogleIdToken.mockRejectedValue(
+                new AppError(401, "Google account is not verified")
+            );
+
+            await expect(
+                authService.googleLogin("googleIdToken")
+            ).rejects.toMatchObject({ status: 401 });
+        });
+
+        it("should reject existing email without auto-linking", async () => {
+            userAuthRepo.getUserAuthByEmail.mockResolvedValue(userAuthMock);
+
+            await expect(
+                authService.googleLogin("googleIdToken")
+            ).rejects.toMatchObject({ status: 409 });
+
+            expect(userRepo.createUser).not.toHaveBeenCalled();
+        });
+
+        it("should convert duplicate-key errors during Google account creation", async () => {
+            const duplicateError = new Error("Duplicate key");
+            duplicateError.code = 11000;
+            userAuthRepo.createUserAuth.mockRejectedValue(duplicateError);
+
+            await expect(
+                authService.googleLogin("googleIdToken")
+            ).rejects.toMatchObject({
+                status: 409,
+                message: "Account already exists",
+            });
+
+            expect(mongoSession.endSession).toHaveBeenCalledTimes(1);
+        });
+
+        it("should propagate non-duplicate errors during Google account creation", async () => {
+            const error = new Error("Google account creation failed");
+            userRepo.createUser.mockRejectedValue(error);
+
+            await expect(
+                authService.googleLogin("googleIdToken")
+            ).rejects.toBe(error);
+
+            expect(mongoSession.endSession).toHaveBeenCalledTimes(1);
+        });
+
+        it("should reject inactive Google account", async () => {
+            userAuthRepo.getUserAuthByGoogleId.mockResolvedValue(userAuthMock);
+            userRepo.getUser.mockResolvedValue({
+                ...createdUser,
+                accountStatus: "suspended",
+            });
+
+            await expect(
+                authService.googleLogin("googleIdToken")
+            ).rejects.toMatchObject({ status: 403 });
+        });
+    });
+
+    describe("refresh", () => {
+        it("should reject when the refresh token is missing", async () => {
+            await expect(authService.refresh()).rejects.toMatchObject({
+                status: 401,
+                message: "Refresh token is required",
+            });
+
+            expect(sessionService.rotateRefreshToken).not.toHaveBeenCalled();
+        });
+
+        it("should rotate refresh token and generate a new access token", async () => {
+            const result = await authService.refresh("oldRefreshToken");
+
+            expect(sessionService.rotateRefreshToken)
+                .toHaveBeenCalledWith("oldRefreshToken");
+
+            expect(userRepo.getUser).toHaveBeenCalledWith(
+                createdSessionMock.userId
+            );
+
+            expect(token.generateAccessToken).toHaveBeenCalledWith(
+                createdUser._id,
+                createdUser.role,
+                createdSessionMock._id
+            );
+
+            expect(result).toEqual({
+                user: {
+                    id: createdUser._id,
+                    firstName: createdUser.firstName,
+                    lastName: createdUser.lastName,
+                    avatar: createdUser.avatar,
+                    role: createdUser.role,
+                },
+                accessToken: "accessToken123",
+                refreshToken: "newRefreshToken123",
+            });
+        });
+
+        it("should reject if user is unavailable", async () => {
+            userRepo.getUser.mockResolvedValue(null);
+
+            await expect(
+                authService.refresh("oldRefreshToken")
+            ).rejects.toMatchObject({ status: 403 });
+        });
+
+        it("should not generate access token if refresh rotation fails", async () => {
+            sessionService.rotateRefreshToken.mockRejectedValue(
+                new Error("Invalid refresh token")
+            );
+
+            await expect(
+                authService.refresh("oldRefreshToken")
+            ).rejects.toThrow("Invalid refresh token");
+
+            expect(token.generateAccessToken).not.toHaveBeenCalled();
+        });
+    });
+
+    describe("forgotPassword", () => {
+        it("should reject when the OTP hashing secret is not configured", async () => {
+            userAuthRepo.getUserAuthByEmailForPasswordReset
+                .mockResolvedValue(userAuthMock);
+            delete process.env.RESET_OTP_SECRET;
+
+            await expect(
+                authService.forgotPassword(email)
+            ).rejects.toThrow("RESET_OTP_SECRET is not configured");
+
+            expect(userAuthRepo.updateUserAuth).not.toHaveBeenCalled();
+            expect(authEmail.sendMail).not.toHaveBeenCalled();
+        });
+
+        it("should generate and send reset OTP", async () => {
+            userAuthRepo.getUserAuthByEmailForPasswordReset
+                .mockResolvedValue(userAuthMock);
+
+            const result = await authService.forgotPassword(
+                "MARWAN@example.com"
+            );
+
+            expect(userAuthRepo.getUserAuthByEmailForPasswordReset)
+                .toHaveBeenCalledWith(email);
+
+            expect(userAuthRepo.updateUserAuth).toHaveBeenCalledWith(
+                { _id: userAuthMock._id },
+                expect.objectContaining({
+                    $set: expect.objectContaining({
+                        resetOtpHash: expect.any(String),
+                        resetOtpExpiresAt: expect.any(Date),
+                        resetOtpAttempts: 0,
+                    }),
+                    $unset: expect.objectContaining({
+                        resetOtpVerifiedAt: 1,
+                    }),
+                })
+            );
+
+            expect(authEmail.sendMail).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    to: email,
+                    subject: "Bite UP - Password Reset",
+                    html: expect.stringMatching(/[A-Z0-9]{6}/),
+                })
+            );
+
+            expect(result).toEqual({
+                message: "If an account exists with this email, a reset code has been sent.",
+            });
+        });
+
+        it("should return generic response if account does not exist", async () => {
+            userAuthRepo.getUserAuthByEmailForPasswordReset
+                .mockResolvedValue(null);
+
+            const result = await authService.forgotPassword(email);
+
+            expect(authEmail.sendMail).not.toHaveBeenCalled();
+
+            expect(result.message).toBe(
+                "If an account exists with this email, a reset code has been sent."
+            );
+        });
+
+        it("should not send reset OTP for Google-only account", async () => {
+            userAuthRepo.getUserAuthByEmailForPasswordReset
+                .mockResolvedValue({
+                    ...userAuthMock,
+                    passwordHash: null,
+                });
+
+            await authService.forgotPassword(email);
+
+            expect(authEmail.sendMail).not.toHaveBeenCalled();
+        });
+
+        it("should clear OTP if email sending fails", async () => {
+            userAuthRepo.getUserAuthByEmailForPasswordReset
+                .mockResolvedValue(userAuthMock);
+
+            authEmail.sendMail.mockRejectedValue(
+                new Error("Email sending failed")
+            );
+
+            await expect(
+                authService.forgotPassword(email)
+            ).rejects.toThrow("Email sending failed");
+
+            expect(userAuthRepo.updateUserAuth).toHaveBeenCalledTimes(2);
+        });
+    });
+
+    describe("verifyResetOtp", () => {
+        it("should verify valid OTP", async () => {
+            userAuthRepo.getUserAuthByEmailForPasswordReset
+                .mockResolvedValue(resetUserAuth());
+
+            const result = await authService.verifyResetOtp(email, otp);
+
+            expect(userAuthRepo.updateUserAuth).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    _id: "auth123",
+                    resetOtpHash: hashOtp(otp),
+                    resetOtpExpiresAt: {
+                        $gt: expect.any(Date),
+                    },
+                    resetOtpAttempts: {
+                        $lt: 5,
+                    },
+                }),
+                {
+                    $set: {
+                        resetOtpVerifiedAt: expect.any(Date),
+                    },
+                }
+            );
+
+            expect(result).toEqual({
+                message: "Reset code verified successfully",
+            });
+        });
+
+        it("should accept lowercase OTP", async () => {
+            userAuthRepo.getUserAuthByEmailForPasswordReset
+                .mockResolvedValue(resetUserAuth());
+
+            await expect(
+                authService.verifyResetOtp(email, otp.toLowerCase())
+            ).resolves.toEqual({
+                message: "Reset code verified successfully",
+            });
+        });
+
+        it("should reject invalid OTP", async () => {
+            userAuthRepo.getUserAuthByEmailForPasswordReset
+                .mockResolvedValue(resetUserAuth());
+
+            await expect(
+                authService.verifyResetOtp(email, "XXXXXX")
+            ).rejects.toMatchObject({ status: 400 });
+
+            expect(userAuthRepo.updateUserAuth).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    resetOtpAttempts: { $lt: 5 },
+                }),
+                {
+                    $inc: { resetOtpAttempts: 1 },
+                }
+            );
+        });
+
+        it("should reject when recording an invalid OTP attempt fails", async () => {
+            userAuthRepo.getUserAuthByEmailForPasswordReset
+                .mockResolvedValue(resetUserAuth());
+            userAuthRepo.updateUserAuth.mockResolvedValue(null);
+
+            await expect(
+                authService.verifyResetOtp(email, "XXXXXX")
+            ).rejects.toMatchObject({ status: 400 });
+
+            expect(userAuthRepo.updateUserAuth).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    resetOtpAttempts: { $lt: 5 },
+                }),
+                {
+                    $inc: { resetOtpAttempts: 1 },
+                }
+            );
+        });
+
+        it("should reject malformed OTP", async () => {
+            await expect(
+                authService.verifyResetOtp(email, "123")
+            ).rejects.toMatchObject({ status: 400 });
+
+            expect(userAuthRepo.updateUserAuth).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    resetOtpAttempts: { $lt: 5 },
+                }),
+                {
+                    $inc: { resetOtpAttempts: 1 },
+                }
+            );
+        });
+
+        it("should reject expired OTP", async () => {
+            userAuthRepo.getUserAuthByEmailForPasswordReset
+                .mockResolvedValue(resetUserAuth({
+                    resetOtpExpiresAt: new Date(Date.now() - 1000),
+                }));
+
+            await expect(
+                authService.verifyResetOtp(email, otp)
+            ).rejects.toMatchObject({ status: 400 });
+        });
+
+        it("should reject after maximum attempts", async () => {
+            userAuthRepo.getUserAuthByEmailForPasswordReset
+                .mockResolvedValue(resetUserAuth({
+                    resetOtpAttempts: 5,
+                }));
+
+            await expect(
+                authService.verifyResetOtp(email, otp)
+            ).rejects.toMatchObject({ status: 400 });
+        });
+
+        it("should reject if OTP does not exist", async () => {
+            userAuthRepo.getUserAuthByEmailForPasswordReset
+                .mockResolvedValue(null);
+
+            await expect(
+                authService.verifyResetOtp(email, otp)
+            ).rejects.toMatchObject({ status: 400 });
+        });
+
+        it("should reject if atomic verification update fails", async () => {
+            userAuthRepo.getUserAuthByEmailForPasswordReset
+                .mockResolvedValue(resetUserAuth());
+
+            userAuthRepo.updateUserAuth.mockResolvedValue(null);
+
+            await expect(
+                authService.verifyResetOtp(email, otp)
+            ).rejects.toMatchObject({ status: 400 });
+        });
+    });
+
+    describe("resetPassword", () => {
+        it("should reset password and revoke all sessions", async () => {
+            userAuthRepo.getUserAuthByEmailForPasswordReset
+                .mockResolvedValue(resetUserAuth());
+
+            const result = await authService.resetPassword(
+                email,
+                otp,
+                "NewPassword123"
+            );
+
+            expect(bcrypt.genSalt).toHaveBeenCalledWith(10);
+            expect(bcrypt.hash).toHaveBeenCalledWith(
+                "NewPassword123",
+                "generatedSalt"
+            );
+
+            expect(userAuthRepo.updateUserAuth).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    _id: "auth123",
+                    resetOtpHash: hashOtp(otp),
+                    resetOtpVerifiedAt: expect.any(Date),
+                    resetOtpExpiresAt: {
+                        $gt: expect.any(Date),
+                    },
+                    resetOtpAttempts: {
+                        $lt: 5,
+                    },
+                }),
+                expect.objectContaining({
+                    $set: expect.objectContaining({
+                        passwordHash: "hashedPassword123",
+                        resetOtpAttempts: 0,
+                    }),
+                    $unset: expect.objectContaining({
+                        resetOtpHash: 1,
+                        resetOtpExpiresAt: 1,
+                        resetOtpVerifiedAt: 1,
+                    }),
+                }),
+                mongoSession
+            );
+
+            expect(sessionService.revokeAllSessions)
+                .toHaveBeenCalledWith("user123", mongoSession);
+
+            expect(mongoSession.endSession).toHaveBeenCalledTimes(1);
+
+            expect(result).toEqual({
+                message: "Password reset successfully. Please login again.",
+            });
+        });
+
+        it("should accept lowercase OTP", async () => {
+            userAuthRepo.getUserAuthByEmailForPasswordReset
+                .mockResolvedValue(resetUserAuth());
+
+            await expect(
+                authService.resetPassword(
+                    email,
+                    otp.toLowerCase(),
+                    "NewPassword123"
+                )
+            ).resolves.toMatchObject({
+                message: "Password reset successfully. Please login again.",
+            });
+        });
+
+        it("should reject invalid OTP", async () => {
+            userAuthRepo.getUserAuthByEmailForPasswordReset
+                .mockResolvedValue(resetUserAuth());
+
+            await expect(
+                authService.resetPassword(email, "XXXXXX", "NewPassword123")
+            ).rejects.toMatchObject({ status: 400 });
+
+            expect(mongoose.startSession).not.toHaveBeenCalled();
+        });
+
+        it("should reject unverified OTP", async () => {
+            userAuthRepo.getUserAuthByEmailForPasswordReset
+                .mockResolvedValue(resetUserAuth({
+                    resetOtpVerifiedAt: null,
+                }));
+
+            await expect(
+                authService.resetPassword(email, otp, "NewPassword123")
+            ).rejects.toMatchObject({ status: 400 });
+        });
+
+        it("should reject expired OTP", async () => {
+            userAuthRepo.getUserAuthByEmailForPasswordReset
+                .mockResolvedValue(resetUserAuth({
+                    resetOtpExpiresAt: new Date(Date.now() - 1000),
+                }));
+
+            await expect(
+                authService.resetPassword(email, otp, "NewPassword123")
+            ).rejects.toMatchObject({ status: 400 });
+        });
+
+        it("should reject after maximum attempts", async () => {
+            userAuthRepo.getUserAuthByEmailForPasswordReset
+                .mockResolvedValue(resetUserAuth({
+                    resetOtpAttempts: 5,
+                }));
+
+            await expect(
+                authService.resetPassword(email, otp, "NewPassword123")
+            ).rejects.toMatchObject({ status: 400 });
+        });
+
+        it("should reject if atomic password update fails", async () => {
+            userAuthRepo.getUserAuthByEmailForPasswordReset
+                .mockResolvedValue(resetUserAuth());
+
+            userAuthRepo.updateUserAuth.mockResolvedValue(null);
+
+            await expect(
+                authService.resetPassword(email, otp, "NewPassword123")
+            ).rejects.toMatchObject({ status: 400 });
+
+            expect(sessionService.revokeAllSessions).not.toHaveBeenCalled();
+            expect(mongoSession.endSession).toHaveBeenCalledTimes(1);
+        });
+
+        it("should rollback transaction if session revocation fails", async () => {
+            userAuthRepo.getUserAuthByEmailForPasswordReset
+                .mockResolvedValue(resetUserAuth());
+
+            sessionService.revokeAllSessions.mockRejectedValue(
+                new Error("Session revocation failed")
+            );
+
+            await expect(
+                authService.resetPassword(email, otp, "NewPassword123")
+            ).rejects.toThrow("Session revocation failed");
+
+            expect(mongoSession.endSession).toHaveBeenCalledTimes(1);
+        });
+
+        it("should end MongoDB session if transaction fails", async () => {
+            userAuthRepo.getUserAuthByEmailForPasswordReset
+                .mockResolvedValue(resetUserAuth());
+
+            mongoSession.withTransaction.mockRejectedValue(
+                new Error("Transaction failed")
+            );
+
+            await expect(
+                authService.resetPassword(email, otp, "NewPassword123")
+            ).rejects.toThrow("Transaction failed");
+
+            expect(mongoSession.endSession).toHaveBeenCalledTimes(1);
+        });
+    });
+});

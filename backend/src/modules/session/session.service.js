@@ -53,12 +53,43 @@ exports.getSession = async (sessionId) => {
     return session;
 };
 
+exports.isAccessSessionActive = async (sessionId, userId) => {
+    if (!sessionId) return false;
+
+    const session = await sessionRepo.getSession(sessionId);
+
+    return Boolean(
+        session &&
+        session.userId.toString() === userId.toString() &&
+        isSessionActive(session)
+    );
+};
+
 exports.getAllSessions = async (userId) => {
     return sessionRepo.getAllSessions({
         userId,
         revokedAt: null,
         expiresAt: { $gt: new Date() },
     });
+};
+
+exports.revokeSession = async (sessionId, userId) => {
+    const session = await sessionRepo.updateSession(
+        {
+            _id: sessionId,
+            userId,
+            revokedAt: null,
+            expiresAt: { $gt: new Date() },
+        },
+        {
+            revokedAt: new Date(),
+            refreshToken: null,
+        }
+    );
+
+    if (!session) throw new AppError(404, "Active session not found");
+
+    return session;
 };
 
 exports.rotateRefreshToken = async (refreshToken) => {
@@ -120,29 +151,19 @@ exports.rotateRefreshToken = async (refreshToken) => {
     };
 };
 
-exports.revokeSession = async (sessionId, userId) => {
-    const revokedSession = await sessionRepo.updateSession({
-        _id: sessionId,
+
+exports.revokeAllSessions = async (userId, session = null) => {
+    const filter = {
         userId,
         revokedAt: null,
         expiresAt: { $gt: new Date() },
-    }, {
+    };
+    const update = {
         revokedAt: new Date(),
         refreshToken: null,
-    });
+    };
 
-    if (!revokedSession) throw new AppError(404, "Active session not found");
+    if (session) return sessionRepo.updateAllSessions(filter, update, session);
 
-    return revokedSession;
-};
-
-exports.revokeAllSessions = async (userId) => {
-    return sessionRepo.updateAllSessions({
-        userId,
-        revokedAt: null,
-        expiresAt: { $gt: new Date() },
-    }, {
-        revokedAt: new Date(),
-        refreshToken: null,
-    });
+    return sessionRepo.updateAllSessions(filter, update);
 };

@@ -1,3 +1,4 @@
+if (process.env.NODE_ENV !== 'test') require('dotenv').config();
 const express = require('express');
 const morgan = require('morgan');
 const routes = require('./routes/index.js');
@@ -5,15 +6,20 @@ const limiter = require('./core/middleware/rateLimit.js')
 const GlobalError = require('./core/middleware/GlobalError.js');
 const mongoose = require('mongoose');
 const helmet = require('helmet');
-require('dotenv').config();
+const cookieParser = require('cookie-parser');
 const app = express();
 const cors = require('cors');
 app.use(helmet());
 app.use(express.json());
+app.use(cookieParser());
 app.use(morgan('dev'));
-const allowedOrigins = (process.env.CLIENT_ORIGINS).split(',').map(origin => origin.trim());
+const allowedOrigins = (process.env.CLIENT_ORIGINS || '')
+    .split(',')
+    .map(origin => origin.trim())
+    .filter(Boolean);
 app.use(cors({
-        origin: allowedOrigins
+        origin: allowedOrigins,
+        credentials: true
     }));
 
 app.use('/health', (req, res,next) => {

@@ -1,4 +1,3 @@
-
 const crypto = require("crypto");
 const JWT = require("jsonwebtoken");
 
@@ -28,3 +27,16 @@ exports.getRefreshTokenExpiresAt = () => {
     return new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
 }
 
+exports.generateAccessToken = (userId, role, sessionId) => {
+    return JWT.sign(
+        {
+            userId: userId.toString(),
+            role,
+            sessionId: sessionId.toString(),
+        },
+        process.env.ACCESS_SECRET_KEY,
+        {
+            expiresIn: "120m",
+        }
+    );
+};
