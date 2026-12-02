@@ -11,6 +11,10 @@ jest.mock("../../../../src/modules/user/user.service", () => ({
     deleteUser: jest.fn(),
 }));
 
+jest.mock("../../../../src/modules/session/session.service.js", () => ({
+    isAccessSessionActive: jest.fn(),
+}));
+
 jest.mock("../../../../src/core/utils/token", () => ({
     verifyAccessToken: jest.fn(),
 }));
@@ -20,6 +24,7 @@ const app = require("../../../../src/app");
 
 const userRepo = require("../../../../src/modules/user/user.repository");
 const userService = require("../../../../src/modules/user/user.service");
+const sessionService = require("../../../../src/modules/session/session.service.js");
 const token = require("../../../../src/core/utils/token");
 
 describe("User Routes", () => {
@@ -42,8 +47,12 @@ describe("User Routes", () => {
     };
 
     beforeEach(() => {
-        token.verifyAccessToken.mockReturnValue({ userId: "customer-1" });
+        token.verifyAccessToken.mockReturnValue({
+            userId: "customer-1",
+            sessionId: "session-1",
+        });
         userRepo.getUser.mockResolvedValue(customer);
+        sessionService.isAccessSessionActive.mockResolvedValue(true);
     });
 
     afterEach(() => jest.clearAllMocks());

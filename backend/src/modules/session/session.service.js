@@ -53,6 +53,18 @@ exports.getSession = async (sessionId) => {
     return session;
 };
 
+exports.isAccessSessionActive = async (sessionId, userId) => {
+    if (!sessionId) return false;
+
+    const session = await sessionRepo.getSession(sessionId);
+
+    return Boolean(
+        session &&
+        session.userId.toString() === userId.toString() &&
+        isSessionActive(session)
+    );
+};
+
 exports.getAllSessions = async (userId) => {
     return sessionRepo.getAllSessions({
         userId,

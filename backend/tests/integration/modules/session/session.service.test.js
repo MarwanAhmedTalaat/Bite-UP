@@ -189,6 +189,44 @@ describe("Session Service", () => {
         });
     });
 
+    describe("isAccessSessionActive", () => {
+        it("should accept an active session belonging to the user", async () => {
+            sessionRepo.getSession.mockResolvedValue(createActiveSession());
+
+            await expect(
+                sessionService.isAccessSessionActive("sessionId", "userId")
+            ).resolves.toBe(true);
+        });
+
+        it("should reject revoked, expired, or another user's session", async () => {
+            const revokedSession = createActiveSession();
+            revokedSession.revokedAt = new Date();
+            sessionRepo.getSession.mockResolvedValue(revokedSession);
+            await expect(
+                sessionService.isAccessSessionActive("sessionId", "userId")
+            ).resolves.toBe(false);
+
+            const expiredSession = createActiveSession();
+            expiredSession.expiresAt = new Date(Date.now() - 1000);
+            sessionRepo.getSession.mockResolvedValue(expiredSession);
+            await expect(
+                sessionService.isAccessSessionActive("sessionId", "userId")
+            ).resolves.toBe(false);
+
+            sessionRepo.getSession.mockResolvedValue(createActiveSession());
+            await expect(
+                sessionService.isAccessSessionActive("sessionId", "another-user")
+            ).resolves.toBe(false);
+        });
+
+        it("should reject a token without a session ID", async () => {
+            await expect(
+                sessionService.isAccessSessionActive(undefined, "userId")
+            ).resolves.toBe(false);
+            expect(sessionRepo.getSession).not.toHaveBeenCalled();
+        });
+    });
+
     describe("rotateRefreshToken", () => {
         it("should reject invalid or expired JWT", async () => {
             token.verifyRefreshToken.mockImplementation(() => {

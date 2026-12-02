@@ -1,4 +1,5 @@
 const userRepo = require("../../modules/user/user.repository");
+const sessionService = require("../../modules/session/session.service.js");
 const token = require("../utils/token.js");
 const AppError = require("../utils/AppError");
 const catchAsync = require("../utils/catchAsync");
@@ -20,6 +21,8 @@ exports.protect = catchAsync(async (req, res, next) => {
     if (!user) return next(new AppError(401, "User no longer exists"));
     if (user.isDeleted) return next(new AppError(403, "This account has been deleted"));
     if (user.accountStatus !== "active") return next(new AppError(403, "Account is not active"));
+    if (!(await sessionService.isAccessSessionActive(decoded.sessionId, user._id)))
+        return next(new AppError(401, "Invalid or expired token"));
 
     req.user = user;
     next();
