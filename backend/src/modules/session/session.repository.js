@@ -20,11 +20,14 @@ const Session = require("./session.model.js");
         })
     }
 
-    exports.updateAllSessions = async (filter, data) => {
-        return Session.updateMany(filter, data, {
-            runValidators: true,
-        });
-    }
+
+    exports.updateAllSessions = async (filter, data, session = null) => {
+        const options = { runValidators: true };
+
+        if (session) options.session = session;
+
+        return Session.updateMany(filter, data, options);
+    };
 
     exports.deleteSession = async (filter) => {
         return Session.findOneAndDelete(filter)

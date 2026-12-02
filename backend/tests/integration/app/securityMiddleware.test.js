@@ -1,5 +1,7 @@
 
 const request = require('supertest');
+process.env.CLIENT_ORIGINS = 'http://localhost:5173';
+
 const app = require('../../../src/app');
 
 describe('Security Middleware Integration', () => {

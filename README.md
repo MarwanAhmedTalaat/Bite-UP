@@ -88,8 +88,9 @@ System analysis and design documentation is maintained alongside the project.
 | Document | Description |
 |---|---|
 | [`Team.md`](Team.md) | Project team information and responsibilities |
-| [`CONCEPT_AND_TOOLS.md`](CONCEPT_AND_TOOLS.md) | Project concept, objectives, and selected technologies |
+| [`docs/CONCEPT_AND_TOOLS.md`](docs/CONCEPT_AND_TOOLS.md) | Project concept, objectives, and selected technologies |
 | [`docs/requirements.md`](docs/requirements.md) | Functional requirements, user stories, acceptance criteria, and non-functional requirements |
+| [`backend/.env.example`](backend/.env.example) | Backend environment variable template |
 
 The system design also includes the following diagrams:
 
