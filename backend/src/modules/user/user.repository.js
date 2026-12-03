@@ -10,9 +10,10 @@ const User = require("./user.model.js");
     return User.find().lean()
     }
 
-    exports.getUser = async (id, select = null) => {
+    exports.getUser = async (id, select = null, session = null) => {
     const query = User.findById(id)
     if (select) query.select(select)
+    if (session) query.session(session)
     return query.lean()
     }
 

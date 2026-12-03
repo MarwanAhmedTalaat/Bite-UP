@@ -14,8 +14,20 @@ exports.getUserAuthByUserId = async (userId) => {
     return UserAuth.findOne({ userId });
 };
 
-exports.getUserAuthByEmail = async (email) => {
-    return UserAuth.findOne({ email });
+exports.getUserAuthByEmail = async (email, session = null) => {
+    const query = UserAuth.findOne({ email });
+    if (session) query.session(session);
+    return query;
+};
+
+exports.getUserAuthByActivationToken = async (activationTokenHash, session = null) => {
+    const query = UserAuth.findOne({
+        activationTokenHash,
+        activationTokenExpiresAt: { $gt: new Date() },
+    }).select("+activationTokenHash +activationTokenExpiresAt");
+
+    if (session) query.session(session);
+    return query;
 };
 
 exports.getUserAuthByPhone = async (phone) => {

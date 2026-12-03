@@ -28,6 +28,11 @@ exports.protect = catchAsync(async (req, res, next) => {
     next();
 });
 
+exports.optionalProtect = (req, res, next) => {
+    if (!req.headers.authorization) return next();
+    return exports.protect(req, res, next);
+};
+
 exports.restrictTo = (...roles) => (req, res, next) => {
     if (!roles.includes(req.user.role)) return next(new AppError(403, "You do not have permission to access this route"));
     next();

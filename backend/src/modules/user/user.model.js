@@ -31,7 +31,7 @@ const mongoose = require("mongoose");
 
             accountStatus: {
             type: String,
-            enum: ["active", "suspended", "blocked"],
+            enum: ["active", "pending_activation", "suspended", "blocked"],
             default: "active",
             required: true,
             },

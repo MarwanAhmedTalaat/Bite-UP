@@ -52,6 +52,16 @@ const userAuthSchema = new mongoose.Schema(
             type: Date,
             select: false,
         },
+
+        activationTokenHash: {
+            type: String,
+            select: false,
+        },
+
+        activationTokenExpiresAt: {
+            type: Date,
+            select: false,
+        },
     },
     {
         timestamps: true,
@@ -76,6 +86,14 @@ userAuthSchema.index(
         partialFilterExpression: {
             googleId: { $type: "string" },
         },
+    }
+);
+
+userAuthSchema.index(
+    { activationTokenHash: 1 },
+    {
+        unique: true,
+        sparse: true,
     }
 );
 
