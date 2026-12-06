@@ -117,3 +117,24 @@ exports.resetPassword = catchAsync(async (req, res) => {
         data: result,
     });
 });
+
+exports.activateOwnerAccount = catchAsync(async (req, res) => {
+    const result = await authService.activateOwnerAccount(
+        req.body.token,
+        req.body.newPassword
+    );
+
+    return res.status(200).json({
+        success: true,
+        data: result,
+    });
+});
+
+exports.resendOwnerActivationToken = catchAsync(async (req, res) => {
+    const result = await authService.resendOwnerActivationToken(req.body.email);
+
+    return res.status(200).json({
+        success: true,
+        data: result,
+    });
+});

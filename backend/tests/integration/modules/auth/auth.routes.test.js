@@ -118,6 +118,61 @@ describe("Auth Routes", () => {
         });
     });
 
+    describe("POST /api/auth/owner-activation/activate", () => {
+        it("should activate an owner account through the service", async () => {
+            const result = {
+                message: "Owner account activated successfully",
+            };
+            authService.activateOwnerAccount.mockResolvedValue(result);
+
+            const response = await request(app)
+                .post("/api/auth/owner-activation/activate")
+                .send({
+                    token: "activation-token",
+                    newPassword: "SecurePassword123",
+                });
+
+            expect(response.status).toBe(200);
+            expect(response.body).toEqual({ success: true, data: result });
+            expect(authService.activateOwnerAccount).toHaveBeenCalledWith(
+                "activation-token",
+                "SecurePassword123"
+            );
+        });
+
+        it("should reject invalid activation payloads", async () => {
+            const response = await request(app)
+                .post("/api/auth/owner-activation/activate")
+                .send({
+                    token: "activation-token",
+                    newPassword: "short",
+                    role: "admin",
+                });
+
+            expect(response.status).toBe(400);
+            expect(authService.activateOwnerAccount).not.toHaveBeenCalled();
+        });
+    });
+
+    describe("POST /api/auth/owner-activation/resend", () => {
+        it("should return the generic resend response", async () => {
+            const result = {
+                message: "If an owner account is awaiting activation, an email has been sent.",
+            };
+            authService.resendOwnerActivationToken.mockResolvedValue(result);
+
+            const response = await request(app)
+                .post("/api/auth/owner-activation/resend")
+                .send({ email: "OWNER@example.com" });
+
+            expect(response.status).toBe(200);
+            expect(response.body).toEqual({ success: true, data: result });
+            expect(authService.resendOwnerActivationToken).toHaveBeenCalledWith(
+                "owner@example.com"
+            );
+        });
+    });
+
     describe("POST /api/auth/login", () => {
         const loginData = {
             identifier: "marwan@example.com",

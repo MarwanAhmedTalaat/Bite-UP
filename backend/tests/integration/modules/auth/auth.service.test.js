@@ -6,6 +6,7 @@ const bcrypt = require("bcrypt");
 const authService = require("../../../../src/modules/auth/auth.service");
 const userRepo = require("../../../../src/modules/user/user.repository");
 const userAuthRepo = require("../../../../src/modules/auth/userAuth.repository");
+const restaurantRepo = require("../../../../src/modules/restaurant/restaurant.repository");
 const sessionService = require("../../../../src/modules/session/session.service");
 const token = require("../../../../src/core/utils/token");
 const googleAuth = require("../../../../src/core/utils/googleAuth");
@@ -15,6 +16,13 @@ const AppError = require("../../../../src/core/utils/AppError");
 jest.mock("bcrypt");
 jest.mock("../../../../src/modules/user/user.repository");
 jest.mock("../../../../src/modules/auth/userAuth.repository");
+jest.mock(
+    "../../../../src/modules/restaurant/restaurant.repository",
+    () => ({
+        makeOwnerRestaurantsPublic: jest.fn(),
+    }),
+    { virtual: true }
+);
 jest.mock("../../../../src/modules/session/session.service");
 jest.mock("../../../../src/core/utils/token");
 jest.mock("../../../../src/core/utils/googleAuth");
@@ -82,6 +90,7 @@ describe("Auth Service", () => {
 
         process.env.SALT = "10";
         process.env.RESET_OTP_SECRET = resetSecret;
+        process.env.OWNER_ACTIVATION_URL = "https://biteup.example.test/activate-owner";
 
         mongoSession = {
             withTransaction: jest.fn(async (callback) => callback()),
@@ -127,6 +136,9 @@ describe("Auth Service", () => {
         });
 
         token.generateAccessToken.mockReturnValue("accessToken123");
+        token.hashToken.mockImplementation(value =>
+            crypto.createHash("sha256").update(value).digest("hex")
+        );
         googleAuth.verifyGoogleIdToken.mockResolvedValue({
             googleId: "google123",
             email,
@@ -371,6 +383,7 @@ describe("Auth Service", () => {
         });
 
         it.each([
+            "pending_activation",
             "pending_verification",
             "suspended",
             "blocked",
@@ -566,6 +579,24 @@ describe("Auth Service", () => {
             ).rejects.toMatchObject({ status: 403 });
         });
 
+        it.each([
+            "pending_activation",
+            "pending_verification",
+            "suspended",
+            "blocked",
+        ])("should reject refresh for account status %s", async (accountStatus) => {
+            userRepo.getUser.mockResolvedValue({
+                ...createdUser,
+                accountStatus,
+            });
+
+            await expect(
+                authService.refresh("oldRefreshToken")
+            ).rejects.toMatchObject({ status: 403 });
+
+            expect(token.generateAccessToken).not.toHaveBeenCalled();
+        });
+
         it("should not generate access token if refresh rotation fails", async () => {
             sessionService.rotateRefreshToken.mockRejectedValue(
                 new Error("Invalid refresh token")
@@ -576,6 +607,117 @@ describe("Auth Service", () => {
             ).rejects.toThrow("Invalid refresh token");
 
             expect(token.generateAccessToken).not.toHaveBeenCalled();
+        });
+    });
+
+    describe("owner activation", () => {
+        it("should consume a hashed activation token, set the password and publish the owner's restaurants", async () => {
+            const activationToken = "one-time-owner-token";
+            const activationHash = token.hashToken(activationToken);
+            const pendingAuth = {
+                ...userAuthMock,
+                activationTokenHash: activationHash,
+                activationTokenExpiresAt: new Date(Date.now() + 60_000),
+            };
+            const activatedUser = {
+                ...createdUser,
+                role: "owner",
+                accountStatus: "active",
+            };
+
+            userAuthRepo.getUserAuthByActivationToken.mockResolvedValue(pendingAuth);
+            userAuthRepo.updateUserAuth.mockResolvedValue(pendingAuth);
+            userRepo.updateUser.mockResolvedValue(activatedUser);
+            restaurantRepo.makeOwnerRestaurantsPublic.mockResolvedValue({
+                modifiedCount: 1,
+            });
+
+            await expect(
+                authService.activateOwnerAccount(
+                    activationToken,
+                    "NewSecurePassword123"
+                )
+            ).resolves.toMatchObject({
+                message: "Owner account activated successfully",
+            });
+
+            expect(userAuthRepo.getUserAuthByActivationToken).toHaveBeenCalledWith(
+                activationHash,
+                mongoSession
+            );
+            expect(userAuthRepo.updateUserAuth).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    _id: pendingAuth._id,
+                    activationTokenHash: activationHash,
+                    activationTokenExpiresAt: { $gt: expect.any(Date) },
+                }),
+                expect.objectContaining({
+                    $set: { passwordHash: "hashedPassword123" },
+                    $unset: {
+                        activationTokenHash: 1,
+                        activationTokenExpiresAt: 1,
+                    },
+                }),
+                mongoSession
+            );
+            expect(userRepo.updateUser).toHaveBeenCalledWith(
+                {
+                    _id: pendingAuth.userId,
+                    role: "owner",
+                    accountStatus: "pending_activation",
+                    isDeleted: false,
+                },
+                { $set: { accountStatus: "active" } },
+                mongoSession
+            );
+            expect(restaurantRepo.makeOwnerRestaurantsPublic).toHaveBeenCalledWith(
+                pendingAuth.userId,
+                mongoSession
+            );
+            expect(authEmail.sendMail).not.toHaveBeenCalled();
+        });
+
+        it("should reject an expired or previously consumed activation token without updating the account", async () => {
+            userAuthRepo.getUserAuthByActivationToken.mockResolvedValue(null);
+
+            await expect(
+                authService.activateOwnerAccount(
+                    "expired-or-consumed-token",
+                    "NewSecurePassword123"
+                )
+            ).rejects.toMatchObject({ status: 400 });
+
+            expect(userAuthRepo.updateUserAuth).not.toHaveBeenCalled();
+            expect(userRepo.updateUser).not.toHaveBeenCalled();
+            expect(restaurantRepo.makeOwnerRestaurantsPublic).not.toHaveBeenCalled();
+        });
+
+        it("should send a new activation token only for pending owner accounts", async () => {
+            const pendingOwner = {
+                ...createdUser,
+                role: "owner",
+                accountStatus: "pending_activation",
+            };
+            userRepo.getUser.mockResolvedValue(pendingOwner);
+            userAuthRepo.getUserAuthByEmail.mockResolvedValue(userAuthMock);
+            userAuthRepo.updateUserAuth.mockResolvedValue(userAuthMock);
+
+            await expect(
+                authService.resendOwnerActivationToken(email)
+            ).resolves.toMatchObject({
+                message: expect.stringContaining("If an owner account is awaiting activation"),
+            });
+
+            const update = userAuthRepo.updateUserAuth.mock.calls[0][1];
+            expect(update.$set.activationTokenHash).toMatch(/^[a-f0-9]{64}$/);
+            expect(update.$set.activationTokenExpiresAt).toEqual(expect.any(Date));
+            expect(JSON.stringify(update)).not.toContain("one-time");
+            expect(authEmail.sendMail).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    to: email,
+                    subject: expect.stringContaining("Owner Account Activation"),
+                })
+            );
         });
     });
 

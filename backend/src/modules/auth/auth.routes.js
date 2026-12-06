@@ -3,6 +3,7 @@ const authController = require("./auth.controller");
 const validate = require("../../core/middleware/Validation");
 const authValidation = require("./auth.validation");
 const csrfProtection = require("../../core/middleware/csrfProtection");
+const { ownerActivationLimiter } = require("../../core/middleware/rateLimit");
 
 const router = express.Router();
 
@@ -33,5 +34,21 @@ router
 router
     .route("/reset-password")
     .post(validate(authValidation.resetPasswordSchema),authController.resetPassword);
+
+router
+    .route("/owner-activation/activate")
+    .post(
+        ownerActivationLimiter,
+        validate(authValidation.ownerActivationSchema),
+        authController.activateOwnerAccount
+    );
+
+router
+    .route("/owner-activation/resend")
+    .post(
+        ownerActivationLimiter,
+        validate(authValidation.resendOwnerActivationSchema),
+        authController.resendOwnerActivationToken
+    );
 
 module.exports = router;

@@ -41,6 +41,15 @@ const resetPasswordSchema = z.object({
     newPassword: z.string().min(8),
 }).strict();
 
+const ownerActivationSchema = z.object({
+    token: z.string().min(1).max(256),
+    newPassword: z.string().min(8).max(128),
+}).strict();
+
+const resendOwnerActivationSchema = z.object({
+    email: z.string().trim().email().toLowerCase(),
+}).strict();
+
 module.exports = {
     registerSchema,
     loginSchema,
@@ -48,4 +57,6 @@ module.exports = {
     forgotPasswordSchema,
     verifyResetOtpSchema,
     resetPasswordSchema,
+    ownerActivationSchema,
+    resendOwnerActivationSchema,
 };

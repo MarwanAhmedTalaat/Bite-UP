@@ -5,6 +5,7 @@ const crypto = require("crypto");
 
 const userRepo = require("../user/user.repository");
 const userAuthRepo = require("./userAuth.repository");
+const restaurantRepo = require("../restaurant/restaurant.repository");
 const AppError = require("../../core/utils/AppError");
 const sessionService = require("../session/session.service");
 const token = require("../../core/utils/token");
@@ -13,6 +14,9 @@ const authEmail = require("../../core/services/mail.Templete");
 
 const OTP_EXPIRY_MINUTES = 10;
 const MAX_OTP_ATTEMPTS = 5;
+const OWNER_ACTIVATION_EXPIRY_HOURS = 24;
+const OWNER_ACTIVATION_GENERIC_MESSAGE =
+    "If an owner account is awaiting activation, an email has been sent.";
 
 const normalizeEgyptianPhone = (phone) => {
     return phone.startsWith("+20") ? phone : `+20${phone.slice(1)}`;
@@ -53,6 +57,26 @@ const clearResetOtp = {
     $set: {
         resetOtpAttempts: 0,
     },
+};
+
+const createOwnerActivationToken = () => crypto.randomBytes(32).toString("hex");
+
+const getOwnerActivationUrl = (activationToken) => {
+    if (!process.env.OWNER_ACTIVATION_URL) {
+        throw new Error("OWNER_ACTIVATION_URL is not configured");
+    }
+
+    const activationUrl = new URL(process.env.OWNER_ACTIVATION_URL);
+    activationUrl.hash = new URLSearchParams({ token: activationToken }).toString();
+    return activationUrl.toString();
+};
+
+const sendOwnerActivationEmail = async (email, activationToken) => {
+    return authEmail.sendOwnerActivationEmail(
+        email,
+        getOwnerActivationUrl(activationToken),
+        OWNER_ACTIVATION_EXPIRY_HOURS
+    );
 };
 
 const createAuthResponse = async (user, deviceInfo, ipAddress) => {
@@ -133,6 +157,159 @@ exports.register = async (data) => {
     };
 };
 
+exports.provisionPendingOwner = async (data, mongoSession) => {
+    const activationToken = createOwnerActivationToken();
+    const activationTokenHash = token.hashToken(activationToken);
+    const activationTokenExpiresAt = new Date(
+        Date.now() + OWNER_ACTIVATION_EXPIRY_HOURS * 60 * 60 * 1000
+    );
+
+    const user = await userRepo.createUser(
+        {
+            firstName: data.firstName,
+            lastName: data.lastName,
+            role: "owner",
+            accountStatus: "pending_activation",
+        },
+        mongoSession
+    );
+
+    await userAuthRepo.createUserAuth(
+        {
+            userId: user._id,
+            email: data.email.trim().toLowerCase(),
+            activationTokenHash,
+            activationTokenExpiresAt,
+        },
+        mongoSession
+    );
+
+    return { user, activationToken, activationTokenHash };
+};
+
+exports.sendOwnerActivationEmail = sendOwnerActivationEmail;
+
+exports.activateOwnerAccount = async (activationToken, newPassword) => {
+    if (!activationToken) {
+        throw new AppError(400, "Invalid or expired activation token");
+    }
+
+    const activationTokenHash = token.hashToken(activationToken);
+    const salt = await bcrypt.genSalt(+process.env.SALT);
+    const passwordHash = await bcrypt.hash(newPassword, salt);
+    const mongoSession = await mongoose.startSession();
+
+    try {
+        await mongoSession.withTransaction(async () => {
+            const userAuth = await userAuthRepo.getUserAuthByActivationToken(
+                activationTokenHash,
+                mongoSession
+            );
+
+            if (!userAuth) {
+                throw new AppError(400, "Invalid or expired activation token");
+            }
+
+            const updatedUserAuth = await userAuthRepo.updateUserAuth(
+                {
+                    _id: userAuth._id,
+                    activationTokenHash,
+                    activationTokenExpiresAt: { $gt: new Date() },
+                },
+                {
+                    $set: { passwordHash },
+                    $unset: {
+                        activationTokenHash: 1,
+                        activationTokenExpiresAt: 1,
+                    },
+                },
+                mongoSession
+            );
+
+            if (!updatedUserAuth) {
+                throw new AppError(400, "Invalid or expired activation token");
+            }
+
+            const activatedUser = await userRepo.updateUser(
+                {
+                    _id: userAuth.userId,
+                    role: "owner",
+                    accountStatus: "pending_activation",
+                    isDeleted: false,
+                },
+                { $set: { accountStatus: "active" } },
+                mongoSession
+            );
+
+            if (!activatedUser) {
+                throw new AppError(400, "Invalid or expired activation token");
+            }
+
+            await restaurantRepo.makeOwnerRestaurantsPublic(
+                userAuth.userId,
+                mongoSession
+            );
+        });
+    } finally {
+        await mongoSession.endSession();
+    }
+
+    return { message: "Owner account activated successfully" };
+};
+
+exports.resendOwnerActivationToken = async (email) => {
+    const normalizedEmail = normalizeEmail(email);
+    const userAuth = await userAuthRepo.getUserAuthByEmail(normalizedEmail);
+
+    if (!userAuth) return { message: OWNER_ACTIVATION_GENERIC_MESSAGE };
+
+    const user = await userRepo.getUser(userAuth.userId);
+
+    if (
+        !user ||
+        user.role !== "owner" ||
+        user.accountStatus !== "pending_activation" ||
+        user.isDeleted
+    ) {
+        return { message: OWNER_ACTIVATION_GENERIC_MESSAGE };
+    }
+
+    const activationToken = createOwnerActivationToken();
+    const activationTokenHash = token.hashToken(activationToken);
+    const activationTokenExpiresAt = new Date(
+        Date.now() + OWNER_ACTIVATION_EXPIRY_HOURS * 60 * 60 * 1000
+    );
+
+    const updatedUserAuth = await userAuthRepo.updateUserAuth(
+        { _id: userAuth._id, userId: user._id },
+        {
+            $set: {
+                activationTokenHash,
+                activationTokenExpiresAt,
+            },
+        }
+    );
+
+    if (!updatedUserAuth) return { message: OWNER_ACTIVATION_GENERIC_MESSAGE };
+
+    try {
+        await sendOwnerActivationEmail(normalizedEmail, activationToken);
+    } catch (error) {
+        await userAuthRepo.updateUserAuth(
+            { _id: userAuth._id, activationTokenHash },
+            {
+                $unset: {
+                    activationTokenHash: 1,
+                    activationTokenExpiresAt: 1,
+                },
+            }
+        );
+        throw error;
+    }
+
+    return { message: OWNER_ACTIVATION_GENERIC_MESSAGE };
+};
+
 exports.login = async (data, deviceInfo, ipAddress) => {
     const { identifier, password } = data;
 
@@ -158,7 +335,7 @@ exports.login = async (data, deviceInfo, ipAddress) => {
     if (
         !user ||
         user.isDeleted ||
-        ["pending_verification", "suspended", "blocked"].includes(user.accountStatus)
+        user.accountStatus !== "active"
     ) {
         throw new AppError(403, "Account is not available");
     }
@@ -228,7 +405,7 @@ exports.googleLogin = async (idToken, deviceInfo, ipAddress) => {
     if (
         !user ||
         user.isDeleted ||
-        ["pending_verification", "suspended", "blocked"].includes(user.accountStatus)
+        user.accountStatus !== "active"
     ) {
         throw new AppError(403, "Account is not available");
     }
@@ -242,7 +419,7 @@ exports.refresh = async (refreshToken) => {
     const { session, refreshToken: newRefreshToken } = await sessionService.rotateRefreshToken(refreshToken);
     const user = await userRepo.getUser(session.userId);
 
-    if (!user ||user.isDeleted ||["pending_verification", "suspended", "blocked"].includes(user.accountStatus)) {
+    if (!user || user.isDeleted || user.accountStatus !== "active") {
         await sessionService.revokeSession(session._id, session.userId);
         throw new AppError(403, "Account is not available");
     }
