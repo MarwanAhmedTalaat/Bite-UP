@@ -719,6 +719,141 @@ describe("Auth Service", () => {
                 })
             );
         });
+
+        it("should return the generic message for owners who are no longer pending", async () => {
+            userRepo.getUser.mockResolvedValue({
+                ...createdUser,
+                role: "owner",
+                accountStatus: "active",
+            });
+            userAuthRepo.getUserAuthByEmail.mockResolvedValue(userAuthMock);
+
+            await expect(
+                authService.resendOwnerActivationToken(email)
+            ).resolves.toMatchObject({
+                message: "If an owner account is awaiting activation, an email has been sent.",
+            });
+
+            expect(userAuthRepo.updateUserAuth).not.toHaveBeenCalled();
+            expect(authEmail.sendMail).not.toHaveBeenCalled();
+        });
+
+        it("should roll back a resend token when the activation email cannot be sent", async () => {
+            userRepo.getUser.mockResolvedValue({
+                ...createdUser,
+                role: "owner",
+                accountStatus: "pending_activation",
+            });
+            userAuthRepo.getUserAuthByEmail.mockResolvedValue(userAuthMock);
+            userAuthRepo.updateUserAuth.mockResolvedValue(userAuthMock);
+            authEmail.sendMail.mockRejectedValue(new Error("smtp unavailable"));
+
+            await expect(authService.resendOwnerActivationToken(email))
+                .rejects.toThrow("smtp unavailable");
+
+            const [newHash] = [
+                userAuthRepo.updateUserAuth.mock.calls[0][1].$set.activationTokenHash,
+            ];
+            expect(userAuthRepo.updateUserAuth).toHaveBeenLastCalledWith(
+                { _id: userAuthMock._id, activationTokenHash: newHash },
+                {
+                    $unset: {
+                        activationTokenHash: 1,
+                        activationTokenExpiresAt: 1,
+                    },
+                }
+            );
+        });
+
+        it("should reject activation requests without a token", async () => {
+            await expect(
+                authService.activateOwnerAccount("", "NewSecurePassword123")
+            ).rejects.toMatchObject({ status: 400 });
+
+            expect(userAuthRepo.getUserAuthByActivationToken).not.toHaveBeenCalled();
+        });
+
+        it("should reject activation when the password update loses its single-use race", async () => {
+            const activationToken = "race-loser-token";
+            userAuthRepo.getUserAuthByActivationToken.mockResolvedValue({
+                ...userAuthMock,
+                activationTokenHash: token.hashToken(activationToken),
+                activationTokenExpiresAt: new Date(Date.now() + 60_000),
+            });
+            userAuthRepo.updateUserAuth.mockResolvedValue(null);
+
+            await expect(
+                authService.activateOwnerAccount(activationToken, "NewSecurePassword123")
+            ).rejects.toMatchObject({ status: 400 });
+
+            expect(userRepo.updateUser).not.toHaveBeenCalled();
+            expect(restaurantRepo.makeOwnerRestaurantsPublic).not.toHaveBeenCalled();
+        });
+
+        it("should reject activation when the owner account update fails", async () => {
+            const activationToken = "account-update-failure-token";
+            userAuthRepo.getUserAuthByActivationToken.mockResolvedValue({
+                ...userAuthMock,
+                activationTokenHash: token.hashToken(activationToken),
+                activationTokenExpiresAt: new Date(Date.now() + 60_000),
+            });
+            userAuthRepo.updateUserAuth.mockResolvedValue(userAuthMock);
+            userRepo.updateUser.mockResolvedValue(null);
+
+            await expect(
+                authService.activateOwnerAccount(activationToken, "NewSecurePassword123")
+            ).rejects.toMatchObject({ status: 400 });
+
+            expect(restaurantRepo.makeOwnerRestaurantsPublic).not.toHaveBeenCalled();
+        });
+
+        it("should refuse to build activation links when the URL is not configured", async () => {
+            const configuredUrl = process.env.OWNER_ACTIVATION_URL;
+            delete process.env.OWNER_ACTIVATION_URL;
+
+            await expect(
+                authService.sendOwnerActivationEmail(email, "raw-activation-token")
+            ).rejects.toThrow("OWNER_ACTIVATION_URL is not configured");
+
+            expect(authEmail.sendMail).not.toHaveBeenCalled();
+            process.env.OWNER_ACTIVATION_URL = configuredUrl;
+        });
+    });
+
+    describe("provisionPendingOwner", () => {
+        it("should provision a pending owner with a hashed single-use activation token", async () => {
+            const result = await authService.provisionPendingOwner(
+                {
+                    firstName: "Mona",
+                    lastName: "Hassan",
+                    email: "MONA@example.test",
+                },
+                mongoSession
+            );
+
+            expect(userRepo.createUser).toHaveBeenCalledWith(
+                {
+                    firstName: "Mona",
+                    lastName: "Hassan",
+                    role: "owner",
+                    accountStatus: "pending_activation",
+                },
+                mongoSession
+            );
+
+            const authData = userAuthRepo.createUserAuth.mock.calls[0][0];
+            expect(authData).toMatchObject({
+                userId: createdUser._id,
+                email: "mona@example.test",
+            });
+            expect(authData.activationTokenHash).toMatch(/^[a-f0-9]{64}$/);
+            expect(authData.activationTokenExpiresAt).toEqual(expect.any(Date));
+            expect(JSON.stringify(authData)).not.toContain(result.activationToken);
+
+            expect(result.user).toBe(createdUser);
+            expect(result.activationToken).toMatch(/^[a-f0-9]{64}$/);
+            expect(result.activationTokenHash).toBe(token.hashToken(result.activationToken));
+        });
     });
 
     describe("forgotPassword", () => {

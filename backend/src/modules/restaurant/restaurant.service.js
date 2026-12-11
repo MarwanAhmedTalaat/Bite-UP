@@ -153,4 +153,4 @@ exports.reactivateRestaurant = async restaurantId => {
     }
 
     return restaurant;
-};
+}

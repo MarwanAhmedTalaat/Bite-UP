@@ -6,11 +6,13 @@ const sessionRoutes = require('../modules/session/session.routes.js');
 const restaurantApplicationRoutes = require('../modules/restaurant-application/restaurantApplication.routes.js');
 const restaurantRoutes = require('../modules/restaurant/restaurant.routes.js');
 const restaurantStaffRoutes = require('../modules/restaurant-staff/restaurantStaff.routes.js');
+const menuRoutes = require('../modules/menu/menu.routes.js');
 router.use("/users", userRoutes)
 router.use("/auth", authRoutes)
 router.use("/sessions", sessionRoutes)
 router.use("/restaurant-applications", restaurantApplicationRoutes)
 router.use("/restaurants", restaurantRoutes)
 router.use("/restaurants/:restaurantId/staff", restaurantStaffRoutes)
+router.use("/restaurants/:restaurantId/menu", menuRoutes)
 
 module.exports = router;
