@@ -76,6 +76,15 @@ const managedItemListQuerySchema = z.object({
     type: z.enum(["regular", "combo"]).optional(),
 }).strict();
 
+const objectIdQueryField = z.string().trim().regex(/^[0-9a-fA-F]{24}$/, "Invalid category id");
+
+const smartSuggestionQuerySchema = z.object({
+    budget: z.coerce.number().positive().max(100000),
+    maxPrepMinutes: z.coerce.number().int().min(1).max(240).optional(),
+    categoryId: objectIdQueryField.optional(),
+    limit: z.coerce.number().int().min(1).max(50).default(10),
+}).strict();
+
 module.exports = {
     createCategorySchema,
     updateCategorySchema,
@@ -84,4 +93,5 @@ module.exports = {
     itemAvailabilitySchema,
     publicItemListQuerySchema,
     managedItemListQuerySchema,
+    smartSuggestionQuerySchema,
 };

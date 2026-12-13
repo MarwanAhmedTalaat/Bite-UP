@@ -16,6 +16,7 @@ const router = express.Router({ mergeParams: true });
 router.get("/categories", controller.listPublicCategories);
 router.get("/items", controller.listPublicItems);
 router.get("/items/:itemId", controller.getPublicItem);
+router.get("/smart-suggestions", controller.getSmartSuggestions);
 
 router.post(
     "/management/categories",

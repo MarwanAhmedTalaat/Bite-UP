@@ -39,6 +39,19 @@ exports.getPublicItem = catchAsync(async (req, res) => {
     });
 });
 
+exports.getSmartSuggestions = catchAsync(async (req, res) => {
+    const result = await itemService.getSmartSuggestions(
+        req.params.restaurantId,
+        req.query
+    );
+
+    return res.status(200).json({
+        success: true,
+        results: result.suggestions.length,
+        data: result,
+    });
+});
+
 exports.createCategory = catchAsync(async (req, res) => {
     const category = await categoryService.createCategory(req.restaurant, req.body);
 

@@ -3,13 +3,101 @@ const mongoose = require("mongoose");
 const itemRepo = require("./menuItem.repository");
 const categoryRepo = require("./menuCategory.repository");
 const restaurantService = require("../restaurant/restaurant.service");
+const offerRepo = require("../offer/offer.repository");
+const offerService = require("../offer/offer.service");
 const AppError = require("../../core/utils/AppError");
 const {
     publicItemListQuerySchema,
     managedItemListQuerySchema,
+    smartSuggestionQuerySchema,
 } = require("./menu.validation");
 
 const UPDATABLE_FIELDS = ["name", "description", "price", "prepTimeMinutes", "comboComponents"];
+const MAX_PAIR_SOURCE_ITEMS = 100;
+
+const toCents = amount => Math.round(amount * 100);
+
+const fromCents = cents => cents / 100;
+
+const toPrepMinutes = value => (typeof value === "number" ? value : 0);
+
+const preparePricedItem = (offers, item, now) => {
+    const pricing = offerService.selectBestOffer(offers, {
+        itemId: item._id,
+        categoryId: item.categoryId,
+        price: item.price,
+        now,
+    });
+
+    return {
+        _id: item._id,
+        categoryId: item.categoryId,
+        type: item.type,
+        name: item.name,
+        prepTimeMinutes: item.prepTimeMinutes,
+        prepMinutes: toPrepMinutes(item.prepTimeMinutes),
+        originalPriceCents: toCents(pricing.originalPrice),
+        discountAmountCents: toCents(pricing.discountAmount),
+        finalPriceCents: toCents(pricing.finalPrice),
+        offer: pricing.offer,
+    };
+};
+
+const sumItems = (items, field) =>
+    items.reduce((total, item) => total + item[field], 0);
+
+const buildSuggestion = (type, items) => ({
+    type,
+    items,
+    totalOriginalPriceCents: sumItems(items, "originalPriceCents"),
+    totalDiscountCents: sumItems(items, "discountAmountCents"),
+    finalPriceCents: sumItems(items, "finalPriceCents"),
+    totalPrepMinutes: sumItems(items, "prepMinutes"),
+    sortNames: items.map(item => item.name).join("|"),
+    sortIds: items.map(item => item._id.toString()).sort().join("|"),
+});
+
+const compareSuggestions = (a, b) => {
+    if (a.totalDiscountCents !== b.totalDiscountCents) {
+        return b.totalDiscountCents - a.totalDiscountCents;
+    }
+    if (a.finalPriceCents !== b.finalPriceCents) {
+        return b.finalPriceCents - a.finalPriceCents;
+    }
+    if (a.totalPrepMinutes !== b.totalPrepMinutes) {
+        return a.totalPrepMinutes - b.totalPrepMinutes;
+    }
+    if (a.sortNames !== b.sortNames) {
+        return a.sortNames < b.sortNames ? -1 : 1;
+    }
+    if (a.sortIds !== b.sortIds) {
+        return a.sortIds < b.sortIds ? -1 : 1;
+    }
+    if (a.type !== b.type) {
+        return a.type < b.type ? -1 : 1;
+    }
+    return 0;
+};
+
+const toSuggestionView = suggestion => ({
+    type: suggestion.type,
+    itemCount: suggestion.items.length,
+    items: suggestion.items.map(item => ({
+        _id: item._id,
+        categoryId: item.categoryId,
+        type: item.type,
+        name: item.name,
+        prepTimeMinutes: item.prepTimeMinutes,
+        originalPrice: fromCents(item.originalPriceCents),
+        discountAmount: fromCents(item.discountAmountCents),
+        finalPrice: fromCents(item.finalPriceCents),
+        offer: item.offer,
+    })),
+    originalPrice: fromCents(suggestion.totalOriginalPriceCents),
+    discountAmount: fromCents(suggestion.totalDiscountCents),
+    finalPrice: fromCents(suggestion.finalPriceCents),
+    totalPrepMinutes: suggestion.totalPrepMinutes,
+});
 
 const assertMenuItemId = id => {
     if (!mongoose.Types.ObjectId.isValid(id)) {
@@ -210,6 +298,77 @@ exports.getPublicItem = async (restaurantId, itemId) => {
     const componentItems = await expandComponents(restaurantId, [item]);
 
     return toPublicView(item, componentItems);
+};
+
+exports.getSmartSuggestions = async (restaurantId, query) => {
+    await restaurantService.getPublicRestaurant(restaurantId);
+
+    const parsedQuery = smartSuggestionQuerySchema.safeParse(query);
+    if (!parsedQuery.success) {
+        throw new AppError(400, "Invalid smart suggestion filters");
+    }
+
+    const { budget, maxPrepMinutes, categoryId, limit } = parsedQuery.data;
+
+    let categoryIds;
+    if (categoryId) {
+        const category = await resolveCategory(restaurantId, categoryId);
+        if (!category.isActive) throw new AppError(404, "Category not found");
+        categoryIds = [categoryId];
+    } else {
+        const categories = await categoryRepo.listActiveCategories(restaurantId);
+        categoryIds = categories.map(category => category._id);
+    }
+
+    if (categoryIds.length === 0) {
+        return {
+            budget,
+            maxPrepMinutes: maxPrepMinutes ?? null,
+            categoryId: categoryId ?? null,
+            suggestions: [],
+        };
+    }
+
+    const items = await itemRepo.listAvailableItems(restaurantId, categoryIds);
+    const now = new Date();
+    const offers = await offerRepo.listActiveOffers(restaurantId, now);
+    const pricedItems = items.map(item => preparePricedItem(offers, item, now));
+    const eligibleItems = pricedItems.filter(
+        item => maxPrepMinutes === undefined || item.prepMinutes <= maxPrepMinutes
+    );
+
+    const budgetCents = toCents(budget);
+    const suggestions = [];
+
+    for (const item of eligibleItems) {
+        if (item.finalPriceCents <= budgetCents) {
+            suggestions.push(buildSuggestion("single", [item]));
+        }
+    }
+
+    const pairSource = eligibleItems.slice(0, MAX_PAIR_SOURCE_ITEMS);
+    for (let first = 0; first < pairSource.length; first += 1) {
+        for (let second = first + 1; second < pairSource.length; second += 1) {
+            const firstItem = pairSource[first];
+            const secondItem = pairSource[second];
+            const pairTotalCents = firstItem.finalPriceCents + secondItem.finalPriceCents;
+            if (pairTotalCents > budgetCents) continue;
+
+            const pairPrepMinutes = firstItem.prepMinutes + secondItem.prepMinutes;
+            if (maxPrepMinutes !== undefined && pairPrepMinutes > maxPrepMinutes) continue;
+
+            suggestions.push(buildSuggestion("pair", [firstItem, secondItem]));
+        }
+    }
+
+    suggestions.sort(compareSuggestions);
+
+    return {
+        budget,
+        maxPrepMinutes: maxPrepMinutes ?? null,
+        categoryId: categoryId ?? null,
+        suggestions: suggestions.slice(0, limit).map(toSuggestionView),
+    };
 };
 
 exports.updateItem = async (restaurant, itemId, data) => {
