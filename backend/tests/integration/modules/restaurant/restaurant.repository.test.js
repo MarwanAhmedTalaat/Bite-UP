@@ -152,4 +152,25 @@ describe("Restaurant Repository", () => {
             {}
         );
     });
+
+    it("should run the transactional methods with or without a session", async () => {
+        Restaurant.create.mockResolvedValue([{ _id: "restaurant-1" }]);
+        Restaurant.updateMany.mockResolvedValue({ modifiedCount: 0 });
+        const query = createQuery();
+        Restaurant.findById.mockReturnValue(query);
+        const session = { id: "mongo-session" };
+
+        await repository.createRestaurant({ name: "Nubaria Grill" });
+        await repository.makeOwnerRestaurantsPublic("owner-1", session);
+        await repository.getRestaurantById("restaurant-1");
+
+        expect(Restaurant.create).toHaveBeenCalledWith([{ name: "Nubaria Grill" }], {});
+        expect(Restaurant.updateMany).toHaveBeenCalledWith(
+            { ownerId: "owner-1", adminStatus: "active" },
+            { $set: { isPublic: true } },
+            { session }
+        );
+        expect(query.session).not.toHaveBeenCalled();
+        expect(query.lean).toHaveBeenCalled();
+    });
 });

@@ -204,4 +204,167 @@ describe("Restaurant Application Routes", () => {
         expect(response.status).toBe(400);
         expect(service.rejectApplication).not.toHaveBeenCalled();
     });
+
+    it("should list the signed-in user's own applications", async () => {
+        const applications = [{ _id: "64b000000000000000000001", status: "pending" }];
+        service.getMyApplications.mockResolvedValue(applications);
+
+        const unauthenticated = await request(app).get("/api/restaurant-applications/mine");
+        expect(unauthenticated.status).toBe(401);
+
+        const response = await request(app)
+            .get("/api/restaurant-applications/mine")
+            .set("Authorization", "Bearer valid-token");
+
+        expect(response.status).toBe(200);
+        expect(response.body).toEqual({
+            success: true,
+            data: { applications },
+        });
+        expect(service.getMyApplications).toHaveBeenCalledWith(customer._id);
+    });
+
+    it("should forward draft credentials when submitting or deleting a draft", async () => {
+        service.submitApplication.mockResolvedValue({
+            _id: "64b000000000000000000001",
+            status: "pending",
+        });
+        service.deleteDraft.mockResolvedValue({
+            message: "Application draft deleted successfully",
+        });
+
+        const submitted = await request(app)
+            .post("/api/restaurant-applications/64b000000000000000000001/submit")
+            .set("X-Application-Draft-Token", "draft-capability");
+
+        expect(submitted.status).toBe(200);
+        expect(submitted.body).toEqual({
+            success: true,
+            data: {
+                application: {
+                    _id: "64b000000000000000000001",
+                    status: "pending",
+                },
+            },
+        });
+        expect(service.submitApplication).toHaveBeenCalledWith(
+            "64b000000000000000000001",
+            { user: null, draftToken: "draft-capability" }
+        );
+
+        const deleted = await request(app)
+            .delete("/api/restaurant-applications/64b000000000000000000001/draft")
+            .set("Authorization", "Bearer valid-token");
+
+        expect(deleted.status).toBe(204);
+        expect(service.deleteDraft).toHaveBeenCalledWith(
+            "64b000000000000000000001",
+            { user: customer, draftToken: undefined }
+        );
+    });
+
+    it("should allow admins to list applications, inspect details, download documents, and reject", async () => {
+        token.verifyAccessToken.mockReturnValue({
+            userId: admin._id,
+            sessionId: "admin-session",
+        });
+        userRepo.getUser.mockResolvedValue(admin);
+
+        const applications = [{ _id: "64b000000000000000000001", status: "pending" }];
+        service.listApplications.mockResolvedValue(applications);
+        service.getApplicationForAdmin.mockResolvedValue(applications[0]);
+        service.createDocumentDownloadUrl.mockResolvedValue("https://s3.example.test/download");
+        service.rejectApplication.mockResolvedValue({
+            _id: "64b000000000000000000001",
+            status: "rejected",
+        });
+
+        const listResponse = await request(app)
+            .get("/api/restaurant-applications/admin?status=pending&page=2")
+            .set("Authorization", "Bearer admin-token");
+
+        expect(listResponse.status).toBe(200);
+        expect(listResponse.body).toEqual({
+            success: true,
+            results: 1,
+            data: { applications },
+        });
+        expect(service.listApplications).toHaveBeenCalledWith({
+            status: "pending",
+            page: "2",
+        });
+
+        const detailResponse = await request(app)
+            .get("/api/restaurant-applications/admin/64b000000000000000000001")
+            .set("Authorization", "Bearer admin-token");
+
+        expect(detailResponse.status).toBe(200);
+        expect(detailResponse.body).toEqual({
+            success: true,
+            data: { application: applications[0] },
+        });
+        expect(service.getApplicationForAdmin).toHaveBeenCalledWith(
+            "64b000000000000000000001"
+        );
+
+        const downloadResponse = await request(app)
+            .post(
+                "/api/restaurant-applications/admin/64b000000000000000000001/documents/64b000000000000000000002/download-url"
+            )
+            .set("Authorization", "Bearer admin-token");
+
+        expect(downloadResponse.status).toBe(200);
+        expect(downloadResponse.body).toEqual({
+            success: true,
+            data: {
+                downloadUrl: "https://s3.example.test/download",
+                expiresIn: 60,
+            },
+        });
+        expect(service.createDocumentDownloadUrl).toHaveBeenCalledWith(
+            "64b000000000000000000001",
+            "64b000000000000000000002"
+        );
+
+        const rejectResponse = await request(app)
+            .post("/api/restaurant-applications/admin/64b000000000000000000001/reject")
+            .set("Authorization", "Bearer admin-token")
+            .send({ reason: "Blurry identity document" });
+
+        expect(rejectResponse.status).toBe(200);
+        expect(rejectResponse.body).toEqual({
+            success: true,
+            data: {
+                application: {
+                    _id: "64b000000000000000000001",
+                    status: "rejected",
+                },
+            },
+        });
+        expect(service.rejectApplication).toHaveBeenCalledWith(
+            "64b000000000000000000001",
+            admin._id,
+            "Blurry identity document"
+        );
+    });
+
+    it("should return 202 when application approval requires activation email retry", async () => {
+        token.verifyAccessToken.mockReturnValue({
+            userId: admin._id,
+            sessionId: "admin-session",
+        });
+        userRepo.getUser.mockResolvedValue(admin);
+        service.approveApplication.mockResolvedValue({
+            application: { status: "approved" },
+            restaurant: { isOpen: false },
+            activationEmailStatus: "retry_required",
+        });
+
+        const response = await request(app)
+            .post("/api/restaurant-applications/admin/64b000000000000000000001/approve")
+            .set("Authorization", "Bearer admin-token");
+
+        expect(response.status).toBe(202);
+        expect(response.body.data.activationEmailStatus).toBe("retry_required");
+    });
 });
