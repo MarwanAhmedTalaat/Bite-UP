@@ -9,6 +9,7 @@ const restaurantStaffRoutes = require('../modules/restaurant-staff/restaurantSta
 const menuRoutes = require('../modules/menu/menu.routes.js');
 const offerRoutes = require('../modules/offer/offer.routes.js');
 const cartRoutes = require('../modules/cart/cart.routes.js');
+const orderRoutes = require('../modules/order/order.routes.js');
 router.use("/users", userRoutes)
 router.use("/auth", authRoutes)
 router.use("/sessions", sessionRoutes)
@@ -18,5 +19,6 @@ router.use("/restaurants/:restaurantId/staff", restaurantStaffRoutes)
 router.use("/restaurants/:restaurantId/menu", menuRoutes)
 router.use("/restaurants/:restaurantId/offers", offerRoutes)
 router.use("/restaurants/:restaurantId/cart", cartRoutes)
+router.use("/restaurants/:restaurantId/orders", orderRoutes)
 
 module.exports = router;
