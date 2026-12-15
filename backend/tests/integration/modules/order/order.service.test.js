@@ -371,6 +371,24 @@ describe("Order Service", () => {
                 title: "Weekend Deal",
             });
         });
+
+        it("should expose a deterministic qr code without customer data", async () => {
+            const created = await service.createOrder(
+                restaurantId.toString(),
+                customer
+            );
+            const fetched = await service.getMyOrder(
+                restaurantId.toString(),
+                customer,
+                orderId.toString()
+            );
+
+            expect(typeof created.qrCode).toBe("string");
+            expect(created.qrCode).toContain(orderId.toString());
+            expect(created.qrCode).toContain(restaurantId.toString());
+            expect(created.qrCode).not.toContain(customerId.toString());
+            expect(fetched.qrCode).toBe(created.qrCode);
+        });
     });
 
     describe("cancelMyOrder", () => {

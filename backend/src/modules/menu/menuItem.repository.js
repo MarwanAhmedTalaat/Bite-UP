@@ -63,3 +63,7 @@ exports.updateItem = async (filter, update, session = null) => {
 exports.deleteItem = async (filter) => {
     return MenuItem.findOneAndDelete(filter).lean();
 };
+
+exports.countItems = async filter => {
+    return MenuItem.countDocuments(filter);
+};

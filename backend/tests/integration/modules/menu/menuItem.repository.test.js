@@ -193,4 +193,17 @@ describe("Menu Item Repository", () => {
             restaurantId,
         });
     });
+
+    it("should count items for one filter", async () => {
+        MenuItem.countDocuments.mockResolvedValue(3);
+
+        await expect(
+            repository.countItems({ restaurantId, isAvailable: true })
+        ).resolves.toBe(3);
+
+        expect(MenuItem.countDocuments).toHaveBeenCalledWith({
+            restaurantId,
+            isAvailable: true,
+        });
+    });
 });

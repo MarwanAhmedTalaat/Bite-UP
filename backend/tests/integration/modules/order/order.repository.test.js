@@ -1,3 +1,5 @@
+const mongoose = require("mongoose");
+
 const Order = require("../../../../src/modules/order/order.model");
 const repository = require("../../../../src/modules/order/order.repository");
 
@@ -7,6 +9,7 @@ jest.mock("../../../../src/modules/order/order.model", () => ({
     find: jest.fn(),
     countDocuments: jest.fn(),
     findOneAndUpdate: jest.fn(),
+    aggregate: jest.fn(),
 }));
 
 const createQuery = (resolvedValue = null) => {
@@ -109,5 +112,106 @@ describe("Order Repository", () => {
             { $set: { status: "cancelled" } },
             { returnDocument: "after", runValidators: true }
         );
+    });
+
+    it("should aggregate order status counts and cents with a cast restaurant id", async () => {
+        Order.aggregate.mockResolvedValue([
+            { _id: "completed", count: 2, totalCents: 5000 },
+        ]);
+
+        const rows = await repository.getOrderStatusSummary(restaurantId);
+
+        const pipeline = Order.aggregate.mock.calls[0][0];
+        expect(rows).toEqual([
+            { _id: "completed", count: 2, totalCents: 5000 },
+        ]);
+        expect(pipeline[0].$match.restaurantId).toEqual(
+            new mongoose.Types.ObjectId(restaurantId)
+        );
+        expect(pipeline[0].$match.createdAt).toBeUndefined();
+        expect(pipeline[1].$group).toEqual({
+            _id: "$status",
+            count: { $sum: 1 },
+            totalCents: { $sum: "$totals.totalCents" },
+        });
+    });
+
+    it("should scope the order status aggregation to a date range", async () => {
+        const from = new Date("2026-06-01T00:00:00.000Z");
+        const to = new Date("2026-06-30T23:59:59.000Z");
+        Order.aggregate.mockResolvedValue([]);
+
+        await repository.getOrderStatusSummary(restaurantId, { from, to });
+
+        const match = Order.aggregate.mock.calls[0][0][0].$match;
+        expect(match.restaurantId).toEqual(
+            new mongoose.Types.ObjectId(restaurantId)
+        );
+        expect(match.createdAt).toEqual({ $gte: from, $lte: to });
+    });
+
+    it("should aggregate top ordered items from non-issue order snapshots", async () => {
+        Order.aggregate.mockResolvedValue([
+            {
+                itemId: "64b000000000000000000009",
+                name: "Beef Burger",
+                quantity: 5,
+                orderCount: 2,
+                totalCents: 8495,
+            },
+        ]);
+
+        const rows = await repository.getTopOrderedItems(restaurantId);
+
+        const pipeline = Order.aggregate.mock.calls[0][0];
+        expect(rows).toHaveLength(1);
+        expect(pipeline[0].$match).toEqual({
+            restaurantId: new mongoose.Types.ObjectId(restaurantId),
+            status: { $nin: ["cancelled", "rejected"] },
+        });
+        expect(pipeline[1]).toEqual({ $sort: { createdAt: -1 } });
+        expect(pipeline[2]).toEqual({ $unwind: "$items" });
+        expect(pipeline[3].$group).toEqual({
+            _id: "$items.itemId",
+            name: { $first: "$items.name" },
+            quantity: { $sum: "$items.quantity" },
+            orderIds: { $addToSet: "$_id" },
+            totalCents: {
+                $sum: {
+                    $multiply: [
+                        "$items.unitFinalPriceCents",
+                        "$items.quantity",
+                    ],
+                },
+            },
+        });
+        expect(pipeline[4].$project).toEqual({
+            _id: 0,
+            itemId: "$_id",
+            name: 1,
+            quantity: 1,
+            orderCount: { $size: "$orderIds" },
+            totalCents: 1,
+        });
+        expect(pipeline[5]).toEqual({
+            $sort: { quantity: -1, totalCents: -1, name: 1 },
+        });
+        expect(pipeline[6]).toEqual({ $limit: 5 });
+    });
+
+    it("should apply insight date and limit filters", async () => {
+        const from = new Date("2026-06-01T00:00:00.000Z");
+        const to = new Date("2026-06-30T23:59:59.000Z");
+        Order.aggregate.mockResolvedValue([]);
+
+        await repository.getTopOrderedItems(restaurantId, {
+            from,
+            to,
+            limit: 3,
+        });
+
+        const pipeline = Order.aggregate.mock.calls[0][0];
+        expect(pipeline[0].$match.createdAt).toEqual({ $gte: from, $lte: to });
+        expect(pipeline[6]).toEqual({ $limit: 3 });
     });
 });
