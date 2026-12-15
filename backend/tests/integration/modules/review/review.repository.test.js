@@ -161,4 +161,35 @@ describe("Review Repository", () => {
 
         expect(summary).toBeNull();
     });
+
+    it("should aggregate the platform rating summary across all restaurants", async () => {
+        Review.aggregate.mockResolvedValue([
+            { averageRating: 4.2, reviewCount: 9 },
+        ]);
+
+        const summary = await repository.getPlatformRatingSummary();
+
+        expect(summary).toEqual({ averageRating: 4.2, reviewCount: 9 });
+        const pipeline = Review.aggregate.mock.calls[0][0];
+        expect(pipeline[0]).toEqual({
+            $group: {
+                _id: null,
+                averageRating: { $avg: "$rating" },
+                reviewCount: { $sum: 1 },
+            },
+        });
+        expect(pipeline[1]).toEqual({
+            $project: {
+                _id: 0,
+                averageRating: 1,
+                reviewCount: 1,
+            },
+        });
+    });
+
+    it("should return null when the platform has no reviews", async () => {
+        Review.aggregate.mockResolvedValue([]);
+
+        await expect(repository.getPlatformRatingSummary()).resolves.toBeNull();
+    });
 });

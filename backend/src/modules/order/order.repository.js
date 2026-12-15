@@ -45,13 +45,7 @@ exports.updateOrder = async (filter, update, session = null) => {
     return Order.findOneAndUpdate(filter, update, options).lean();
 };
 
-exports.getOrderStatusSummary = async (restaurantId, { from, to } = {}) => {
-    const match = {
-        restaurantId: new mongoose.Types.ObjectId(restaurantId),
-    };
-    const createdAt = buildDateMatch(from, to);
-    if (createdAt) match.createdAt = createdAt;
-
+const aggregateOrderStatusSummary = async match => {
     return Order.aggregate([
         { $match: match },
         {
@@ -62,6 +56,20 @@ exports.getOrderStatusSummary = async (restaurantId, { from, to } = {}) => {
             },
         },
     ]);
+};
+
+exports.getOrderStatusSummary = async (restaurantId, { from, to } = {}) => {
+    const match = {
+        restaurantId: new mongoose.Types.ObjectId(restaurantId),
+    };
+    const createdAt = buildDateMatch(from, to);
+    if (createdAt) match.createdAt = createdAt;
+
+    return aggregateOrderStatusSummary(match);
+};
+
+exports.getPlatformOrderStatusSummary = async () => {
+    return aggregateOrderStatusSummary({});
 };
 
 exports.getTopOrderedItems = async (

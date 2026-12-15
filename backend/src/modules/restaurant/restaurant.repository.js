@@ -56,6 +56,21 @@ exports.getRestaurantsByOwner = async (ownerId) => {
         .lean();
 };
 
+exports.countRestaurants = async (filter = {}) => {
+    return Restaurant.countDocuments(filter);
+};
+
+exports.listRestaurantsForAdmin = async (
+    filter = {},
+    { skip = 0, limit = 20 } = {}
+) => {
+    return Restaurant.find(filter)
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .lean();
+};
+
 exports.updateRestaurant = async (filter, update, session = null) => {
     const options = {
         returnDocument: "after",
