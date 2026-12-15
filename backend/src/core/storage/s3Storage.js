@@ -6,18 +6,39 @@ const {
     S3Client,
 } = require("@aws-sdk/client-s3");
 const { getSignedUrl } = require("@aws-sdk/s3-request-presigner");
+const {
+    getStorageConfig,
+    toS3ClientConfig,
+} = require("../../config/storage");
 
 const createS3Storage = ({
-    bucketName = process.env.S3_BUCKET_NAME,
-    client = new S3Client({ region: process.env.AWS_REGION }),
+    env = process.env,
+    bucketName,
+    client,
+    createClient,
     getSignedUrl: signUrl = getSignedUrl,
 } = {}) => {
+    let resolvedClient = client || null;
+
     const getBucketName = () => {
-        if (!bucketName) throw new Error("S3_BUCKET_NAME is not configured");
-        return bucketName;
+        const bucket = bucketName === undefined
+            ? getStorageConfig(env).bucket
+            : bucketName;
+        if (!bucket) throw new Error("STORAGE_BUCKET is not configured");
+        return bucket;
     };
 
-    const validateKey = (key) => {
+    const getClient = () => {
+        if (!resolvedClient) {
+            const clientConfig = toS3ClientConfig(getStorageConfig(env));
+            resolvedClient = createClient
+                ? createClient(clientConfig)
+                : new S3Client(clientConfig);
+        }
+        return resolvedClient;
+    };
+
+    const validateKey = key => {
         if (typeof key !== "string" || !key.trim()) {
             throw new Error("S3 object key is required");
         }
@@ -44,18 +65,16 @@ const createS3Storage = ({
                 ContentType: contentType,
                 ContentLength: contentLength,
                 CacheControl: "private, no-store",
-                ServerSideEncryption: "AES256",
                 IfNoneMatch: "*",
             });
 
             return {
-                url: await signUrl(client, command, { expiresIn }),
+                url: await signUrl(getClient(), command, { expiresIn }),
                 expiresIn,
                 headers: {
                     "Content-Type": contentType,
                     "Content-Length": String(contentLength),
                     "If-None-Match": "*",
-                    "x-amz-server-side-encryption": "AES256",
                 },
             };
         },
@@ -70,11 +89,11 @@ const createS3Storage = ({
                 ResponseContentDisposition: `attachment; filename="${safeFileName}"`,
             });
 
-            return signUrl(client, command, { expiresIn });
+            return signUrl(getClient(), command, { expiresIn });
         },
 
         async headObject(key) {
-            return client.send(new HeadObjectCommand({
+            return getClient().send(new HeadObjectCommand({
                 Bucket: getBucketName(),
                 Key: validateKey(key),
             }));
@@ -85,7 +104,7 @@ const createS3Storage = ({
                 throw new Error("S3 object prefix length is invalid");
             }
 
-            const response = await client.send(new GetObjectCommand({
+            const response = await getClient().send(new GetObjectCommand({
                 Bucket: getBucketName(),
                 Key: validateKey(key),
                 Range: `bytes=0-${byteCount - 1}`,
@@ -104,8 +123,9 @@ const createS3Storage = ({
             }
 
             const objectKeys = [...new Set(keys.map(validateKey))];
+            const activeClient = getClient();
             await Promise.all(objectKeys.map(key =>
-                client.send(new DeleteObjectCommand({
+                activeClient.send(new DeleteObjectCommand({
                     Bucket: getBucketName(),
                     Key: key,
                 }))
