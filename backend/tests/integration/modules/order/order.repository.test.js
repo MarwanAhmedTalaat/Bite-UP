@@ -214,4 +214,23 @@ describe("Order Repository", () => {
         expect(pipeline[0].$match.createdAt).toEqual({ $gte: from, $lte: to });
         expect(pipeline[6]).toEqual({ $limit: 3 });
     });
+
+    it("should aggregate platform order status counts and cents without a tenant filter", async () => {
+        Order.aggregate.mockResolvedValue([
+            { _id: "completed", count: 4, totalCents: 9000 },
+        ]);
+
+        const rows = await repository.getPlatformOrderStatusSummary();
+
+        expect(rows).toEqual([
+            { _id: "completed", count: 4, totalCents: 9000 },
+        ]);
+        const pipeline = Order.aggregate.mock.calls[0][0];
+        expect(pipeline[0]).toEqual({ $match: {} });
+        expect(pipeline[1].$group).toEqual({
+            _id: "$status",
+            count: { $sum: 1 },
+            totalCents: { $sum: "$totals.totalCents" },
+        });
+    });
 });

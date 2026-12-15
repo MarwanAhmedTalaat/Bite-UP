@@ -173,4 +173,34 @@ describe("Restaurant Repository", () => {
         expect(query.session).not.toHaveBeenCalled();
         expect(query.lean).toHaveBeenCalled();
     });
+
+    it("should count restaurants for any admin filter", async () => {
+        Restaurant.countDocuments.mockResolvedValue(5);
+
+        await expect(
+            repository.countRestaurants({ adminStatus: "suspended" })
+        ).resolves.toBe(5);
+        await expect(repository.countRestaurants()).resolves.toBe(5);
+
+        expect(Restaurant.countDocuments).toHaveBeenNthCalledWith(1, {
+            adminStatus: "suspended",
+        });
+        expect(Restaurant.countDocuments).toHaveBeenNthCalledWith(2, {});
+    });
+
+    it("should list restaurants for admins newest first with pagination", async () => {
+        const query = createQuery();
+        Restaurant.find.mockReturnValue(query);
+
+        await repository.listRestaurantsForAdmin(
+            { adminStatus: "active" },
+            { skip: 10, limit: 5 }
+        );
+
+        expect(Restaurant.find).toHaveBeenCalledWith({ adminStatus: "active" });
+        expect(query.sort).toHaveBeenCalledWith({ createdAt: -1 });
+        expect(query.skip).toHaveBeenCalledWith(10);
+        expect(query.limit).toHaveBeenCalledWith(5);
+        expect(query.lean).toHaveBeenCalled();
+    });
 });

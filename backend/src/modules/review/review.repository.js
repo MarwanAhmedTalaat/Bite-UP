@@ -64,3 +64,25 @@ exports.getRatingSummary = async restaurantId => {
     const results = await Review.aggregate(pipeline);
     return results[0] || null;
 };
+
+exports.getPlatformRatingSummary = async () => {
+    const pipeline = [
+        {
+            $group: {
+                _id: null,
+                averageRating: { $avg: "$rating" },
+                reviewCount: { $sum: 1 },
+            },
+        },
+        {
+            $project: {
+                _id: 0,
+                averageRating: 1,
+                reviewCount: 1,
+            },
+        },
+    ];
+
+    const results = await Review.aggregate(pipeline);
+    return results[0] || null;
+};
