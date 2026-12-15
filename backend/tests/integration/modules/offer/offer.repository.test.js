@@ -7,6 +7,7 @@ jest.mock("../../../../src/modules/offer/offer.model", () => ({
     find: jest.fn(),
     findOneAndUpdate: jest.fn(),
     findOneAndDelete: jest.fn(),
+    countDocuments: jest.fn(),
 }));
 
 const createQuery = (resolvedValue = []) => {
@@ -158,5 +159,18 @@ describe("Offer Repository", () => {
 
         expect(Offer.findOneAndDelete).toHaveBeenCalledWith({ _id: offerId, restaurantId });
         expect(query.lean).toHaveBeenCalled();
+    });
+
+    it("should count offers for one filter", async () => {
+        Offer.countDocuments.mockResolvedValue(2);
+
+        await expect(
+            repository.countOffers({ restaurantId, isActive: true })
+        ).resolves.toBe(2);
+
+        expect(Offer.countDocuments).toHaveBeenCalledWith({
+            restaurantId,
+            isActive: true,
+        });
     });
 });

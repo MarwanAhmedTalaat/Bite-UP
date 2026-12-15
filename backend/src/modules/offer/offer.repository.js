@@ -64,3 +64,7 @@ exports.updateOffer = async (filter, update, session = null) => {
 exports.deleteOffer = async (filter) => {
     return Offer.findOneAndDelete(filter).lean();
 };
+
+exports.countOffers = async filter => {
+    return Offer.countDocuments(filter);
+};

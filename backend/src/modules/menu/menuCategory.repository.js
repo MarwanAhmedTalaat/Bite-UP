@@ -42,3 +42,7 @@ exports.updateCategory = async (filter, update, session = null) => {
 exports.deleteCategory = async (filter) => {
     return MenuCategory.findOneAndDelete(filter).lean();
 };
+
+exports.countCategories = async filter => {
+    return MenuCategory.countDocuments(filter);
+};

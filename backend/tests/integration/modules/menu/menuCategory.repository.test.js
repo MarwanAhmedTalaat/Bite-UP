@@ -8,6 +8,7 @@ jest.mock("../../../../src/modules/menu/menuCategory.model", () => ({
     find: jest.fn(),
     findOneAndUpdate: jest.fn(),
     findOneAndDelete: jest.fn(),
+    countDocuments: jest.fn(),
 }));
 
 const createQuery = () => {
@@ -154,6 +155,19 @@ describe("Menu Category Repository", () => {
         expect(MenuCategory.findOneAndDelete).toHaveBeenCalledWith({
             _id: categoryId,
             restaurantId,
+        });
+    });
+
+    it("should count categories for one filter", async () => {
+        MenuCategory.countDocuments.mockResolvedValue(2);
+
+        await expect(
+            repository.countCategories({ restaurantId, isActive: true })
+        ).resolves.toBe(2);
+
+        expect(MenuCategory.countDocuments).toHaveBeenCalledWith({
+            restaurantId,
+            isActive: true,
         });
     });
 });
