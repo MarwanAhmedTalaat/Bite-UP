@@ -933,19 +933,129 @@ describe("Auth Service", () => {
             expect(authEmail.sendMail).not.toHaveBeenCalled();
         });
 
-        it("should clear OTP if email sending fails", async () => {
+        it("should clear OTP and return generic response when email sending fails", async () => {
             userAuthRepo.getUserAuthByEmailForPasswordReset
                 .mockResolvedValue(userAuthMock);
+            const consoleErrorSpy = jest
+                .spyOn(console, "error")
+                .mockImplementation(() => {});
 
             authEmail.sendMail.mockRejectedValue(
                 new Error("Email sending failed")
             );
 
-            await expect(
-                authService.forgotPassword(email)
-            ).rejects.toThrow("Email sending failed");
+            const result = await authService.forgotPassword(email);
 
+            expect(result).toEqual({
+                message: "If an account exists with this email, a reset code has been sent.",
+            });
             expect(userAuthRepo.updateUserAuth).toHaveBeenCalledTimes(2);
+            expect(userAuthRepo.updateUserAuth).toHaveBeenLastCalledWith(
+                {
+                    _id: userAuthMock._id,
+                    resetOtpHash: expect.any(String),
+                },
+                {
+                    $unset: {
+                        resetOtpHash: 1,
+                        resetOtpExpiresAt: 1,
+                        resetOtpVerifiedAt: 1,
+                    },
+                    $set: {
+                        resetOtpAttempts: 0,
+                    },
+                }
+            );
+            expect(consoleErrorSpy).toHaveBeenCalledTimes(1);
+            const logEntry = JSON.parse(consoleErrorSpy.mock.calls[0][0]);
+            expect(logEntry).toMatchObject({
+                level: "error",
+                event: "password_reset_email_failed",
+                errorName: "Error",
+                message: "Email sending failed",
+            });
+            expect(logEntry).not.toHaveProperty("otp");
+            consoleErrorSpy.mockRestore();
+        });
+
+        it("should not fail when mailer rejects with ETIMEDOUT", async () => {
+            userAuthRepo.getUserAuthByEmailForPasswordReset
+                .mockResolvedValue(userAuthMock);
+            const consoleErrorSpy = jest
+                .spyOn(console, "error")
+                .mockImplementation(() => {});
+            const timeoutError = Object.assign(
+                new Error("Connection timeout"),
+                { code: "ETIMEDOUT" }
+            );
+
+            authEmail.sendMail.mockRejectedValue(timeoutError);
+
+            const result = await authService.forgotPassword(email);
+
+            expect(result).toEqual({
+                message: "If an account exists with this email, a reset code has been sent.",
+            });
+            expect(userAuthRepo.updateUserAuth).toHaveBeenCalledTimes(2);
+            const logEntry = JSON.parse(consoleErrorSpy.mock.calls[0][0]);
+            expect(logEntry).toMatchObject({
+                level: "error",
+                event: "password_reset_email_failed",
+                errorCode: "ETIMEDOUT",
+                message: "Connection timeout",
+            });
+            consoleErrorSpy.mockRestore();
+        });
+
+        it("should not fail when mailer rejects with CONNECT_TIMEOUT", async () => {
+            userAuthRepo.getUserAuthByEmailForPasswordReset
+                .mockResolvedValue(userAuthMock);
+            const consoleErrorSpy = jest
+                .spyOn(console, "error")
+                .mockImplementation(() => {});
+            const timeoutError = Object.assign(
+                new Error("Connection timeout"),
+                { code: "CONNECT_TIMEOUT" }
+            );
+
+            authEmail.sendMail.mockRejectedValue(timeoutError);
+
+            const result = await authService.forgotPassword(email);
+
+            expect(result).toEqual({
+                message: "If an account exists with this email, a reset code has been sent.",
+            });
+            const logEntry = JSON.parse(consoleErrorSpy.mock.calls[0][0]);
+            expect(logEntry).toMatchObject({
+                level: "error",
+                event: "password_reset_email_failed",
+                errorCode: "CONNECT_TIMEOUT",
+            });
+            consoleErrorSpy.mockRestore();
+        });
+
+        it("should still return generic response when OTP cleanup fails after mailer error", async () => {
+            userAuthRepo.getUserAuthByEmailForPasswordReset
+                .mockResolvedValue(userAuthMock);
+            const consoleErrorSpy = jest
+                .spyOn(console, "error")
+                .mockImplementation(() => {});
+            userAuthRepo.updateUserAuth
+                .mockResolvedValueOnce(resetUserAuth())
+                .mockRejectedValueOnce(new Error("cleanup failed"));
+            authEmail.sendMail.mockRejectedValue(
+                Object.assign(new Error("Connection timeout"), {
+                    code: "ETIMEDOUT",
+                })
+            );
+
+            const result = await authService.forgotPassword(email);
+
+            expect(result).toEqual({
+                message: "If an account exists with this email, a reset code has been sent.",
+            });
+            expect(consoleErrorSpy).toHaveBeenCalledTimes(2);
+            consoleErrorSpy.mockRestore();
         });
     });
 

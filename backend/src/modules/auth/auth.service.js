@@ -473,12 +473,32 @@ exports.forgotPassword = async (email) => {
     try {
         await authEmail.sendPasswordResetOtp(normalizedEmail, otp);
     } catch (error) {
-        await userAuthRepo.updateUserAuth(
-            { _id: userAuth._id, resetOtpHash: otpHash },
-            clearResetOtp
+        console.error(
+            JSON.stringify({
+                level: "error",
+                event: "password_reset_email_failed",
+                errorName: error?.name || "Error",
+                errorCode: error?.code || "UNKNOWN",
+                message: error?.message || "Unknown error",
+            })
         );
 
-        throw error;
+        try {
+            await userAuthRepo.updateUserAuth(
+                { _id: userAuth._id, resetOtpHash: otpHash },
+                clearResetOtp
+            );
+        } catch (cleanupError) {
+            console.error(
+                JSON.stringify({
+                    level: "error",
+                    event: "password_reset_otp_cleanup_failed",
+                    errorName: cleanupError?.name || "Error",
+                    errorCode: cleanupError?.code || "UNKNOWN",
+                    message: cleanupError?.message || "Unknown error",
+                })
+            );
+        }
     }
 
     return {

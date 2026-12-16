@@ -63,11 +63,21 @@ describe("Mailer Service", () => {
             host: "smtp.test",
             port: 587,
             secure: true,
+            connectionTimeout: expect.any(Number),
+            greetingTimeout: expect.any(Number),
+            socketTimeout: expect.any(Number),
             auth: {
                 user: "mailer-user",
                 pass: "mailer-password",
             },
         });
+        const transportOptions = mockCreateTransport.mock.calls[0][0];
+        expect(transportOptions.connectionTimeout).toBeGreaterThan(0);
+        expect(transportOptions.connectionTimeout).toBeLessThanOrEqual(15000);
+        expect(transportOptions.greetingTimeout).toBeGreaterThan(0);
+        expect(transportOptions.greetingTimeout).toBeLessThanOrEqual(15000);
+        expect(transportOptions.socketTimeout).toBeGreaterThan(0);
+        expect(transportOptions.socketTimeout).toBeLessThanOrEqual(20000);
         expect(mockSendMail).toHaveBeenCalledWith({
             from: "no-reply@example.test",
             ...message,
@@ -87,5 +97,40 @@ describe("Mailer Service", () => {
 
         expect(mockCreateTransport).not.toHaveBeenCalled();
         expect(mockSendMail).not.toHaveBeenCalled();
+    });
+
+    it("should pass through an ETIMEDOUT transport rejection", async () => {
+        const timeoutError = Object.assign(new Error("Connection timeout"), {
+            code: "ETIMEDOUT",
+        });
+        mockSendMail.mockRejectedValue(timeoutError);
+
+        await expect(
+            mailer.sendMail({
+                to: "customer@example.test",
+                subject: "Test message",
+                html: "<p>Test</p>",
+            })
+        ).rejects.toMatchObject({
+            code: "ETIMEDOUT",
+            message: "Connection timeout",
+        });
+    });
+
+    it("should pass through a CONNECT_TIMEOUT transport rejection", async () => {
+        const timeoutError = Object.assign(new Error("Connection timeout"), {
+            code: "CONNECT_TIMEOUT",
+        });
+        mockSendMail.mockRejectedValue(timeoutError);
+
+        await expect(
+            mailer.sendMail({
+                to: "customer@example.test",
+                subject: "Test message",
+                html: "<p>Test</p>",
+            })
+        ).rejects.toMatchObject({
+            code: "CONNECT_TIMEOUT",
+        });
     });
 });
