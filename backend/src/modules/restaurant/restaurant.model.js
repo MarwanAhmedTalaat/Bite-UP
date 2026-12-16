@@ -69,6 +69,18 @@ const restaurantSchema = new mongoose.Schema(
             trim: true,
             maxlength: 1000,
         },
+        logoUrl: {
+            type: String,
+            trim: true,
+            maxlength: 2048,
+            default: null,
+        },
+        coverImageUrl: {
+            type: String,
+            trim: true,
+            maxlength: 2048,
+            default: null,
+        },
         contactPhone: {
             type: String,
             required: true,

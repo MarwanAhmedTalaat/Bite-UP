@@ -3,7 +3,12 @@ const router = express.Router();
 const userController = require("./user.controller");
 const authMiddleware = require("../../core/middleware/auth.middleware");
 const validate = require("../../core/middleware/Validation.js");
-const { updateMeSchema, updateUserSchema } = require("./user.validation");
+const { documentUploadLimiter } = require("../../core/middleware/rateLimit");
+const {
+    updateMeSchema,
+    updateUserSchema,
+    avatarUploadSchema,
+} = require("./user.validation");
 
 router
 .route("/")
@@ -13,6 +18,14 @@ router
 .route("/profile")
 .get(authMiddleware.protect, userController.getMe)
 .patch(authMiddleware.protect, validate(updateMeSchema), userController.updateMe);
+
+router.post(
+    "/profile/avatar/upload-url",
+    authMiddleware.protect,
+    documentUploadLimiter,
+    validate(avatarUploadSchema),
+    userController.createAvatarUploadUrl
+);
 
 router
 .route("/:id")

@@ -9,6 +9,7 @@ jest.mock("../../../../src/modules/user/user.service", () => ({
     updateMe: jest.fn(),
     updateUserByAdmin: jest.fn(),
     deleteUser: jest.fn(),
+    createAvatarUploadUrl: jest.fn(),
 }));
 
 jest.mock("../../../../src/modules/session/session.service.js", () => ({
@@ -98,6 +99,64 @@ describe("User Routes", () => {
 
             expect(response.status).toBe(400);
             expect(userService.updateMe).not.toHaveBeenCalled();
+        });
+    });
+
+    describe("POST /api/users/profile/avatar/upload-url", () => {
+        const uploadUrl = {
+            url: "https://upload.example.test/signed",
+            publicUrl: "https://media.example.test/avatars/user-1/photo.jpg",
+            key: "avatars/user-1/photo.jpg",
+            expiresIn: 300,
+            headers: {
+                "Content-Type": "image/jpeg",
+                "Content-Length": "2048",
+                "If-None-Match": "*",
+            },
+        };
+
+        it("should require authentication", async () => {
+            const response = await request(app)
+                .post("/api/users/profile/avatar/upload-url")
+                .send({ contentType: "image/jpeg", sizeBytes: 2048 });
+
+            expect(response.status).toBe(401);
+            expect(userService.createAvatarUploadUrl).not.toHaveBeenCalled();
+        });
+
+        it("should return an avatar upload URL for the signed-in user", async () => {
+            userService.createAvatarUploadUrl.mockResolvedValue(uploadUrl);
+
+            const response = await request(app)
+                .post("/api/users/profile/avatar/upload-url")
+                .set("Authorization", "Bearer valid-token")
+                .send({ contentType: "image/jpeg", sizeBytes: 2048 });
+
+            expect(response.status).toBe(200);
+            expect(response.body).toEqual({ status: "success", data: uploadUrl });
+            expect(userService.createAvatarUploadUrl).toHaveBeenCalledWith(
+                customer._id,
+                { contentType: "image/jpeg", sizeBytes: 2048 }
+            );
+        });
+
+        it("should reject unsupported image types, oversized files, and unknown fields", async () => {
+            for (const body of [
+                { contentType: "image/gif", sizeBytes: 2048 },
+                { contentType: "application/pdf", sizeBytes: 2048 },
+                { contentType: "image/png", sizeBytes: 0 },
+                { contentType: "image/png", sizeBytes: 5 * 1024 * 1024 + 1 },
+                { contentType: "image/png", sizeBytes: 2048, userId: "user-2" },
+                { sizeBytes: 2048 },
+            ]) {
+                const response = await request(app)
+                    .post("/api/users/profile/avatar/upload-url")
+                    .set("Authorization", "Bearer valid-token")
+                    .send(body);
+
+                expect(response.status).toBe(400);
+            }
+            expect(userService.createAvatarUploadUrl).not.toHaveBeenCalled();
         });
     });
 

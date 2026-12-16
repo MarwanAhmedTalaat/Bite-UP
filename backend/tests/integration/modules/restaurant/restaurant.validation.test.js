@@ -3,6 +3,7 @@ const {
     availabilitySchema,
     suspendRestaurantSchema,
     publicRestaurantListQuerySchema,
+    restaurantImageUploadSchema,
 } = require("../../../../src/modules/restaurant/restaurant.validation");
 
 describe("Restaurant Validation", () => {
@@ -78,6 +79,28 @@ describe("Restaurant Validation", () => {
             }
         });
 
+        it("should accept public branding image URLs and explicit clearing", () => {
+            const result = updateRestaurantSchema.safeParse({
+                logoUrl: "https://media.example.test/assets/restaurants/r-1/logo.png",
+                coverImageUrl: "https://media.example.test/assets/restaurants/r-1/cover.webp",
+            });
+
+            expect(result.success).toBe(true);
+            expect(updateRestaurantSchema.safeParse({ logoUrl: null }).success).toBe(true);
+            expect(updateRestaurantSchema.safeParse({ coverImageUrl: null }).success).toBe(true);
+        });
+
+        it("should reject unsafe branding image URLs", () => {
+            for (const payload of [
+                { logoUrl: "not-a-url" },
+                { logoUrl: "javascript:alert(1)" },
+                { coverImageUrl: "ftp://media.example.test/cover.jpg" },
+                { logoUrl: "https://media.example.test/logo.png", isPublic: true },
+            ]) {
+                expect(updateRestaurantSchema.safeParse(payload).success).toBe(false);
+            }
+        });
+
         it("should accept optional address details", () => {
             const result = updateRestaurantSchema.safeParse({
                 address: {
@@ -90,6 +113,34 @@ describe("Restaurant Validation", () => {
             });
 
             expect(result.success).toBe(true);
+        });
+    });
+
+    describe("restaurantImageUploadSchema", () => {
+        it("should accept logo and cover uploads with supported image types", () => {
+            for (const kind of ["logo", "cover"]) {
+                for (const contentType of ["image/jpeg", "image/png", "image/webp"]) {
+                    expect(
+                        restaurantImageUploadSchema.safeParse({
+                            kind,
+                            contentType,
+                            sizeBytes: 1024,
+                        }).success
+                    ).toBe(true);
+                }
+            }
+        });
+
+        it("should reject invalid kinds, types, sizes, and extra fields", () => {
+            for (const payload of [
+                { kind: "banner", contentType: "image/png", sizeBytes: 1024 },
+                { kind: "logo", contentType: "image/gif", sizeBytes: 1024 },
+                { kind: "logo", contentType: "image/png", sizeBytes: 0 },
+                { kind: "logo", contentType: "image/png", sizeBytes: 5 * 1024 * 1024 + 1 },
+                { kind: "cover", contentType: "image/jpeg", sizeBytes: 1024, publicUrl: "https://x.test/a.jpg" },
+            ]) {
+                expect(restaurantImageUploadSchema.safeParse(payload).success).toBe(false);
+            }
         });
     });
 

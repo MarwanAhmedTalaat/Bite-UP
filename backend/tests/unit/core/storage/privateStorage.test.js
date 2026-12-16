@@ -1,6 +1,6 @@
 const {
-    createS3Storage,
-} = require("../../../../src/core/storage/s3Storage");
+    createPrivateStorage,
+} = require("../../../../src/core/storage/privateStorage");
 const {
     DeleteObjectCommand,
     GetObjectCommand,
@@ -8,7 +8,7 @@ const {
     PutObjectCommand,
 } = require("@aws-sdk/client-s3");
 
-describe("S3 Storage", () => {
+describe("Private Storage", () => {
     let client;
     let getSignedUrl;
     let storage;
@@ -16,7 +16,7 @@ describe("S3 Storage", () => {
     beforeEach(() => {
         client = { send: jest.fn().mockResolvedValue({}) };
         getSignedUrl = jest.fn().mockResolvedValue("https://s3.example.test/signed");
-        storage = createS3Storage({
+        storage = createPrivateStorage({
             bucketName: "private-test-bucket",
             client,
             getSignedUrl,
@@ -78,7 +78,7 @@ describe("S3 Storage", () => {
     });
 
     it("should create presigned URLs for a custom S3-compatible endpoint with virtual-hosted style", async () => {
-        const compatibleStorage = createS3Storage({
+        const compatibleStorage = createPrivateStorage({
             env: {
                 STORAGE_ENDPOINT: "https://account-id.r2.cloudflarestorage.com",
                 STORAGE_BUCKET: "private-test-bucket",
@@ -123,7 +123,7 @@ describe("S3 Storage", () => {
     });
 
     it("should honor STORAGE_FORCE_PATH_STYLE for S3-compatible endpoints", async () => {
-        const compatibleStorage = createS3Storage({
+        const compatibleStorage = createPrivateStorage({
             env: {
                 STORAGE_ENDPOINT: "https://objectstorage.example.test",
                 STORAGE_BUCKET: "private-test-bucket",
@@ -153,7 +153,7 @@ describe("S3 Storage", () => {
     it("should create the S3 client lazily from environment configuration", async () => {
         const createClient = jest.fn(() => client);
 
-        const configuredStorage = createS3Storage({
+        const configuredStorage = createPrivateStorage({
             env: {
                 STORAGE_ENDPOINT: "https://account-id.r2.cloudflarestorage.com",
                 STORAGE_BUCKET: "private-test-bucket",
@@ -210,7 +210,7 @@ describe("S3 Storage", () => {
     });
 
     it("should reject missing bucket configuration and empty object keys", async () => {
-        const unconfiguredStorage = createS3Storage({
+        const unconfiguredStorage = createPrivateStorage({
             bucketName: "",
             client,
             getSignedUrl,

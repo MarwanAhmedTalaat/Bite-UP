@@ -264,6 +264,8 @@ describe("Admin Dashboard Service", () => {
                     description: "Local grilled food",
                     contactPhone: "+201012345678",
                     address,
+                    logoUrl: null,
+                    coverImageUrl: null,
                     adminStatus: "active",
                     isOpen: false,
                     isPublic: false,

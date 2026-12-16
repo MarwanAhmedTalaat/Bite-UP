@@ -1,4 +1,5 @@
 const userRepo = require("./user.repository.js");
+const publicStorage = require("../../core/storage/publicStorage");
 const AppError = require("../../core/utils/AppError.js");
 
     exports.getUser = async (id) => {
@@ -17,8 +18,18 @@ const AppError = require("../../core/utils/AppError.js");
     const filteredData = Object.fromEntries(Object.entries(data).filter(([key]) => allowedFields.includes(key)));
     if (Object.keys(filteredData).length === 0) throw new AppError(400, "No valid fields provided for update");
 
+    const existingUser = filteredData.avatar !== undefined
+        ? await userRepo.getUser(id)
+        : null;
     const updatedUser = await userRepo.updateUser({ _id: id, isDeleted: false }, filteredData);
     if (!updatedUser) throw new AppError(404, "User not found");
+    if (
+        existingUser &&
+        existingUser.avatar &&
+        existingUser.avatar !== updatedUser.avatar
+    ) {
+        await publicStorage.removePublicImages([existingUser.avatar]);
+    }
     return updatedUser;
     }
 
@@ -27,9 +38,31 @@ const AppError = require("../../core/utils/AppError.js");
     const filteredData = Object.fromEntries(Object.entries(data).filter(([key]) => allowedFields.includes(key)));
     if (Object.keys(filteredData).length === 0) throw new AppError(400, "No valid fields provided for update");
 
+    const existingUser = filteredData.avatar !== undefined
+        ? await userRepo.getUser(id)
+        : null;
     const updatedUser = await userRepo.updateUser({ _id: id, isDeleted: false }, filteredData);
     if (!updatedUser) throw new AppError(404, "User not found");
+    if (
+        existingUser &&
+        existingUser.avatar &&
+        existingUser.avatar !== updatedUser.avatar
+    ) {
+        await publicStorage.removePublicImages([existingUser.avatar]);
+    }
     return updatedUser;
+    }
+
+    exports.createAvatarUploadUrl = async (userId, data) => {
+    const key = publicStorage.buildPublicImageKey({
+    prefix: `avatars/${userId}`,
+    contentType: data.contentType,
+    });
+    return publicStorage.createImageUploadUrl({
+    key,
+    contentType: data.contentType,
+    sizeBytes: data.sizeBytes,
+    });
     }
 
     exports.deleteUser = async (id) => {

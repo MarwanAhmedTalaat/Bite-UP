@@ -16,7 +16,7 @@ exports.makeOwnerRestaurantsPublic = async (ownerId, session = null) => {
     );
 };
 
-const PUBLIC_FIELDS = "name description contactPhone address isOpen";
+const PUBLIC_FIELDS = "name description contactPhone address logoUrl coverImageUrl isOpen";
 
 const publicFilter = isOpen => ({
     adminStatus: "active",

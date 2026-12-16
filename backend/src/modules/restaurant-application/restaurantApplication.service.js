@@ -6,7 +6,7 @@ const userAuthRepo = require("../auth/userAuth.repository");
 const userRepo = require("../user/user.repository");
 const restaurantRepo = require("../restaurant/restaurant.repository");
 const authService = require("../auth/auth.service");
-const storage = require("../../core/storage/s3Storage");
+const storage = require("../../core/storage/privateStorage");
 const AppError = require("../../core/utils/AppError");
 const { applicationListQuerySchema } = require("./restaurantApplication.validation");
 

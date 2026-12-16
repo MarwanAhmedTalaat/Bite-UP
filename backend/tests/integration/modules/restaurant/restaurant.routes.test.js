@@ -288,6 +288,116 @@ describe("Restaurant Routes", () => {
                 { name: "Nubaria Grill & More" }
             );
         });
+
+        it("should update restaurant branding image URLs for the owner", async () => {
+            authenticateAs(owner);
+            const logoUrl = "https://media.example.test/restaurants/r-1/logo.png";
+            const coverImageUrl = "https://media.example.test/restaurants/r-1/cover.webp";
+            service.updateMyRestaurant.mockResolvedValue({
+                ...restaurant,
+                logoUrl,
+                coverImageUrl,
+            });
+
+            const response = await request(app)
+                .patch(`/api/restaurants/${restaurantId}`)
+                .set("Authorization", "Bearer valid-token")
+                .send({ logoUrl, coverImageUrl });
+
+            expect(response.status).toBe(200);
+            expect(response.body.data.restaurant).toMatchObject({ logoUrl, coverImageUrl });
+            expect(service.updateMyRestaurant).toHaveBeenCalledWith(
+                restaurantId,
+                owner._id,
+                { logoUrl, coverImageUrl }
+            );
+        });
+
+        it("should reject invalid branding image URLs", async () => {
+            authenticateAs(owner);
+
+            const response = await request(app)
+                .patch(`/api/restaurants/${restaurantId}`)
+                .set("Authorization", "Bearer valid-token")
+                .send({ logoUrl: "javascript:alert(1)" });
+
+            expect(response.status).toBe(400);
+            expect(service.updateMyRestaurant).not.toHaveBeenCalled();
+        });
+    });
+
+    describe("POST /api/restaurants/:restaurantId/images/presign", () => {
+        const presignUrl = `/api/restaurants/${restaurantId}/images/presign`;
+        const payload = {
+            kind: "logo",
+            contentType: "image/png",
+            sizeBytes: 1024,
+        };
+
+        it("should require authentication", async () => {
+            const response = await request(app).post(presignUrl).send(payload);
+
+            expect(response.status).toBe(401);
+            expect(service.createImageUploadUrl).not.toHaveBeenCalled();
+        });
+
+        it("should let the restaurant owner request a branding upload URL", async () => {
+            authenticateAs(owner);
+            service.createImageUploadUrl.mockResolvedValue({
+                url: "https://upload.example.test/signed",
+                publicUrl: "https://media.example.test/restaurants/r-1/logo.png",
+            });
+
+            const response = await request(app)
+                .post(presignUrl)
+                .set("Authorization", "Bearer valid-token")
+                .send(payload);
+
+            expect(response.status).toBe(200);
+            expect(response.body.data.publicUrl).toBe(
+                "https://media.example.test/restaurants/r-1/logo.png"
+            );
+            expect(service.createImageUploadUrl).toHaveBeenCalledWith(restaurant, payload);
+        });
+
+        it("should reject users who do not own the restaurant and inactive managers", async () => {
+            authenticateAs(otherOwner);
+            const otherResponse = await request(app)
+                .post(presignUrl)
+                .set("Authorization", "Bearer valid-token")
+                .send(payload);
+
+            authenticateAs(manager);
+            assignStaffRole(manager, "manager");
+            const managerResponse = await request(app)
+                .post(presignUrl)
+                .set("Authorization", "Bearer valid-token")
+                .send(payload);
+
+            expect(otherResponse.status).toBe(403);
+            expect(managerResponse.status).toBe(403);
+            expect(service.createImageUploadUrl).not.toHaveBeenCalled();
+        });
+
+        it("should validate branding upload payloads before the service", async () => {
+            authenticateAs(owner);
+
+            for (const body of [
+                { ...payload, kind: "banner" },
+                { ...payload, contentType: "image/gif" },
+                { ...payload, sizeBytes: 0 },
+                { ...payload, sizeBytes: 5 * 1024 * 1024 + 1 },
+                { ...payload, key: "restaurants/other/logo.png" },
+            ]) {
+                const response = await request(app)
+                    .post(presignUrl)
+                    .set("Authorization", "Bearer valid-token")
+                    .send(body);
+
+                expect(response.status).toBe(400);
+            }
+            expect(service.createImageUploadUrl).not.toHaveBeenCalled();
+        });
     });
 
     describe("PATCH /api/restaurants/:restaurantId/availability", () => {

@@ -106,6 +106,8 @@ const toRestaurantAdminView = restaurant => ({
     description: restaurant.description,
     contactPhone: restaurant.contactPhone,
     address: restaurant.address,
+    logoUrl: restaurant.logoUrl ?? null,
+    coverImageUrl: restaurant.coverImageUrl ?? null,
     adminStatus: restaurant.adminStatus,
     isOpen: restaurant.isOpen,
     isPublic: restaurant.isPublic,

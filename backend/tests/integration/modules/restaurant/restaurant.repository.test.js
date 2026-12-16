@@ -32,7 +32,9 @@ describe("Restaurant Repository", () => {
         expect(query.sort).toHaveBeenCalledWith({ name: 1 });
         expect(query.skip).toHaveBeenCalledWith(20);
         expect(query.limit).toHaveBeenCalledWith(10);
-        expect(query.select).toHaveBeenCalledWith("name description contactPhone address isOpen");
+        expect(query.select).toHaveBeenCalledWith(
+            "name description contactPhone address logoUrl coverImageUrl isOpen"
+        );
     });
 
     it("should keep the open filter for both open and closed restaurants", async () => {
@@ -77,7 +79,9 @@ describe("Restaurant Repository", () => {
             adminStatus: "active",
             isPublic: true,
         });
-        expect(query.select).toHaveBeenCalledWith("name description contactPhone address isOpen");
+        expect(query.select).toHaveBeenCalledWith(
+            "name description contactPhone address logoUrl coverImageUrl isOpen"
+        );
     });
 
     it("should fetch any restaurant by id for privileged endpoints", async () => {

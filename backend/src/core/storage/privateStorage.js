@@ -11,7 +11,7 @@ const {
     toS3ClientConfig,
 } = require("../../config/storage");
 
-const createS3Storage = ({
+const createPrivateStorage = ({
     env = process.env,
     bucketName,
     client,
@@ -135,7 +135,7 @@ const createS3Storage = ({
     };
 };
 
-const defaultStorage = createS3Storage();
+const defaultStorage = createPrivateStorage();
 
 module.exports = defaultStorage;
-module.exports.createS3Storage = createS3Storage;
+module.exports.createPrivateStorage = createPrivateStorage;

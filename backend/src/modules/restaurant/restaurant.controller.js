@@ -43,6 +43,15 @@ exports.updateMyRestaurant = catchAsync(async (req, res) => {
     });
 });
 
+exports.createImageUploadUrl = catchAsync(async (req, res) => {
+    const result = await service.createImageUploadUrl(req.restaurant, req.body);
+
+    return res.status(200).json({
+        success: true,
+        data: result,
+    });
+});
+
 exports.setAvailability = catchAsync(async (req, res) => {
     const restaurant = await service.setAvailability(
         req.restaurant._id,

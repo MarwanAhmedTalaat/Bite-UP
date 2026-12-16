@@ -1,5 +1,9 @@
 
-const { updateMeSchema, updateUserSchema } = require("../../../../src/modules/user/user.validation");
+const {
+    updateMeSchema,
+    updateUserSchema,
+    avatarUploadSchema,
+} = require("../../../../src/modules/user/user.validation");
 
 describe("User Validation", () => {
     describe("updateMeSchema", () => {
@@ -7,10 +11,18 @@ describe("User Validation", () => {
             const result = updateMeSchema.safeParse({
                 firstName: "Marwan",
                 lastName: "Ahmed",
-                avatar: "avatar.png",
+                avatar: "https://media.example.test/assets/avatars/user-1/avatar.png",
             });
 
             expect(result.success).toBe(true);
+        });
+
+        it("should accept clearing the avatar and reject unsafe avatar URLs", () => {
+            expect(updateMeSchema.safeParse({ avatar: null }).success).toBe(true);
+            expect(updateMeSchema.safeParse({ avatar: "javascript:alert(1)" }).success).toBe(
+                false
+            );
+            expect(updateMeSchema.safeParse({ avatar: "not-a-url" }).success).toBe(false);
         });
 
         it("should trim string values", () => {
@@ -41,6 +53,29 @@ describe("User Validation", () => {
             });
 
             expect(result.success).toBe(false);
+        });
+    });
+
+    describe("avatarUploadSchema", () => {
+        it("should accept allowed image types within the size limit", () => {
+            for (const contentType of ["image/jpeg", "image/png", "image/webp"]) {
+                expect(
+                    avatarUploadSchema.safeParse({ contentType, sizeBytes: 2048 }).success
+                ).toBe(true);
+            }
+        });
+
+        it("should reject unsupported types, invalid sizes, and unknown fields", () => {
+            for (const payload of [
+                { contentType: "image/gif", sizeBytes: 2048 },
+                { contentType: "application/pdf", sizeBytes: 2048 },
+                { contentType: "image/jpeg", sizeBytes: 0 },
+                { contentType: "image/jpeg", sizeBytes: 5 * 1024 * 1024 + 1 },
+                { contentType: "image/jpeg", sizeBytes: "2048" },
+                { contentType: "image/jpeg", sizeBytes: 2048, key: "avatars/other.jpg" },
+            ]) {
+                expect(avatarUploadSchema.safeParse(payload).success).toBe(false);
+            }
         });
     });
 

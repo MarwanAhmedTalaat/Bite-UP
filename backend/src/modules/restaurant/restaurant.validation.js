@@ -1,4 +1,9 @@
 const { z } = require("zod");
+const {
+    publicImageUrlSchema,
+    publicImageContentTypeSchema,
+    publicImageSizeSchema,
+} = require("../../core/validation/publicMedia");
 
 const egyptianPhone = z.string().trim().regex(
     /^(?:01[0125][0-9]{8}|\+201[0125][0-9]{8})$/,
@@ -23,9 +28,17 @@ const updateRestaurantSchema = z.object({
     description: z.string().trim().min(1).max(1000).optional(),
     contactPhone: egyptianPhone.optional(),
     address: addressSchema.optional(),
+    logoUrl: publicImageUrlSchema.nullable().optional(),
+    coverImageUrl: publicImageUrlSchema.nullable().optional(),
 }).strict().refine(data => Object.keys(data).length > 0, {
     message: "At least one field must be provided",
 });
+
+const restaurantImageUploadSchema = z.object({
+    kind: z.enum(["logo", "cover"]),
+    contentType: publicImageContentTypeSchema,
+    sizeBytes: publicImageSizeSchema,
+}).strict();
 
 const availabilitySchema = z.object({
     isOpen: z.boolean(),
@@ -43,6 +56,7 @@ const publicRestaurantListQuerySchema = z.object({
 
 module.exports = {
     updateRestaurantSchema,
+    restaurantImageUploadSchema,
     availabilitySchema,
     suspendRestaurantSchema,
     publicRestaurantListQuerySchema,

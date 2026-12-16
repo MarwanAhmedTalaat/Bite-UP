@@ -5,6 +5,7 @@ const categoryRepo = require("./menuCategory.repository");
 const restaurantService = require("../restaurant/restaurant.service");
 const offerRepo = require("../offer/offer.repository");
 const offerService = require("../offer/offer.service");
+const publicStorage = require("../../core/storage/publicStorage");
 const AppError = require("../../core/utils/AppError");
 const {
     publicItemListQuerySchema,
@@ -12,7 +13,14 @@ const {
     smartSuggestionQuerySchema,
 } = require("./menu.validation");
 
-const UPDATABLE_FIELDS = ["name", "description", "price", "prepTimeMinutes", "comboComponents"];
+const UPDATABLE_FIELDS = [
+    "name",
+    "description",
+    "imageUrl",
+    "price",
+    "prepTimeMinutes",
+    "comboComponents",
+];
 const MAX_PAIR_SOURCE_ITEMS = 100;
 
 const toCents = amount => Math.round(amount * 100);
@@ -34,6 +42,7 @@ const preparePricedItem = (offers, item, now) => {
         categoryId: item.categoryId,
         type: item.type,
         name: item.name,
+        imageUrl: item.imageUrl ?? null,
         prepTimeMinutes: item.prepTimeMinutes,
         prepMinutes: toPrepMinutes(item.prepTimeMinutes),
         originalPriceCents: toCents(pricing.originalPrice),
@@ -87,6 +96,7 @@ const toSuggestionView = suggestion => ({
         categoryId: item.categoryId,
         type: item.type,
         name: item.name,
+        imageUrl: item.imageUrl ?? null,
         prepTimeMinutes: item.prepTimeMinutes,
         originalPrice: fromCents(item.originalPriceCents),
         discountAmount: fromCents(item.discountAmountCents),
@@ -169,6 +179,7 @@ const toPublicView = (item, componentItems) => {
         type: item.type,
         name: item.name,
         description: item.description,
+        imageUrl: item.imageUrl ?? null,
         price: item.price,
         prepTimeMinutes: item.prepTimeMinutes,
     };
@@ -199,6 +210,7 @@ const toManagementView = item => ({
     type: item.type,
     name: item.name,
     description: item.description,
+    imageUrl: item.imageUrl ?? null,
     price: item.price,
     isAvailable: item.isAvailable,
     prepTimeMinutes: item.prepTimeMinutes,
@@ -216,6 +228,7 @@ exports.createItem = async (restaurant, data) => {
         type: data.type,
         name: data.name,
         description: data.description ?? null,
+        imageUrl: data.imageUrl ?? null,
         price: data.price,
         prepTimeMinutes: data.prepTimeMinutes ?? null,
     };
@@ -400,7 +413,27 @@ exports.updateItem = async (restaurant, itemId, data) => {
     );
     if (!updated) throw new AppError(404, "Menu item not found");
 
+    if (
+        filteredData.imageUrl !== undefined &&
+        item.imageUrl &&
+        item.imageUrl !== updated.imageUrl
+    ) {
+        await publicStorage.removePublicImages([item.imageUrl]);
+    }
+
     return toManagementView(updated);
+};
+
+exports.createItemImageUploadUrl = async (restaurant, data) => {
+    const key = publicStorage.buildPublicImageKey({
+        prefix: `restaurants/${restaurant._id}/menu-items`,
+        contentType: data.contentType,
+    });
+    return publicStorage.createImageUploadUrl({
+        key,
+        contentType: data.contentType,
+        sizeBytes: data.sizeBytes,
+    });
 };
 
 exports.setItemAvailability = async (restaurant, itemId, isAvailable) => {
@@ -436,6 +469,10 @@ exports.deleteItem = async (restaurant, itemId) => {
         restaurantId: restaurant._id,
     });
     if (!deleted) throw new AppError(404, "Menu item not found");
+
+    if (deleted.imageUrl) {
+        await publicStorage.removePublicImages([deleted.imageUrl]);
+    }
 
     return deleted;
 };

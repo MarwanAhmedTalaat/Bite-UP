@@ -1,10 +1,18 @@
 const mongoose = require("mongoose");
 
 const restaurantRepo = require("./restaurant.repository");
+const publicStorage = require("../../core/storage/publicStorage");
 const AppError = require("../../core/utils/AppError");
 const { publicRestaurantListQuerySchema } = require("./restaurant.validation");
 
-const OWNER_UPDATABLE_FIELDS = ["name", "description", "contactPhone", "address"];
+const OWNER_UPDATABLE_FIELDS = [
+    "name",
+    "description",
+    "contactPhone",
+    "address",
+    "logoUrl",
+    "coverImageUrl",
+];
 
 const assertObjectId = id => {
     if (!mongoose.Types.ObjectId.isValid(id)) {
@@ -18,6 +26,8 @@ const toPublicView = restaurant => ({
     description: restaurant.description,
     contactPhone: restaurant.contactPhone,
     address: restaurant.address,
+    logoUrl: restaurant.logoUrl ?? null,
+    coverImageUrl: restaurant.coverImageUrl ?? null,
     isOpen: restaurant.isOpen,
 });
 
@@ -27,6 +37,8 @@ const toOwnerView = restaurant => ({
     description: restaurant.description,
     contactPhone: restaurant.contactPhone,
     address: restaurant.address,
+    logoUrl: restaurant.logoUrl ?? null,
+    coverImageUrl: restaurant.coverImageUrl ?? null,
     adminStatus: restaurant.adminStatus,
     isOpen: restaurant.isOpen,
     isPublic: restaurant.isPublic,
@@ -90,13 +102,48 @@ exports.updateMyRestaurant = async (restaurantId, ownerId, data) => {
         throw new AppError(400, "No valid fields provided for update");
     }
 
+    const existing = filteredData.logoUrl !== undefined ||
+        filteredData.coverImageUrl !== undefined
+        ? await restaurantRepo.getRestaurantById(restaurantId)
+        : null;
     const restaurant = await restaurantRepo.updateRestaurant(
         { _id: restaurantId, ownerId },
         { $set: filteredData }
     );
     if (!restaurant) throw new AppError(404, "Restaurant not found");
 
+    if (existing) {
+        const replacedUrls = [];
+        if (
+            filteredData.logoUrl !== undefined &&
+            existing.logoUrl &&
+            existing.logoUrl !== restaurant.logoUrl
+        ) {
+            replacedUrls.push(existing.logoUrl);
+        }
+        if (
+            filteredData.coverImageUrl !== undefined &&
+            existing.coverImageUrl &&
+            existing.coverImageUrl !== restaurant.coverImageUrl
+        ) {
+            replacedUrls.push(existing.coverImageUrl);
+        }
+        await publicStorage.removePublicImages(replacedUrls);
+    }
+
     return toOwnerView(restaurant);
+};
+
+exports.createImageUploadUrl = async (restaurant, data) => {
+    const key = publicStorage.buildPublicImageKey({
+        prefix: `restaurants/${restaurant._id}/${data.kind}`,
+        contentType: data.contentType,
+    });
+    return publicStorage.createImageUploadUrl({
+        key,
+        contentType: data.contentType,
+        sizeBytes: data.sizeBytes,
+    });
 };
 
 exports.setAvailability = async (restaurantId, isOpen) => {
