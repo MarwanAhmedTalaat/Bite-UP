@@ -19,6 +19,8 @@ const mongoose = require("mongoose");
 
             avatar: {
             type: String,
+            trim: true,
+            maxlength: 2048,
             default: "default-avatar.png",
             },
 

@@ -2,12 +2,14 @@ const express = require("express");
 const controller = require("./menu.controller");
 const validate = require("../../core/middleware/Validation");
 const authMiddleware = require("../../core/middleware/auth.middleware");
+const { documentUploadLimiter } = require("../../core/middleware/rateLimit");
 const { requireRestaurantRole } = require("../restaurant-staff/restaurantStaff.middleware");
 const {
     createCategorySchema,
     updateCategorySchema,
     createItemSchema,
     updateItemSchema,
+    menuItemImageUploadSchema,
     itemAvailabilitySchema,
 } = require("./menu.validation");
 
@@ -45,6 +47,14 @@ router.delete(
     controller.deleteCategory
 )
 
+router.post(
+    "/management/items/images/presign",
+    authMiddleware.protect,
+    requireRestaurantRole("manager"),
+    documentUploadLimiter,
+    validate(menuItemImageUploadSchema),
+    controller.createItemImageUploadUrl
+);
 router.post(
     "/management/items",
     authMiddleware.protect,

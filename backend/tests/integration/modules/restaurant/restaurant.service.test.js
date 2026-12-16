@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 
 const service = require("../../../../src/modules/restaurant/restaurant.service");
 const restaurantRepo = require("../../../../src/modules/restaurant/restaurant.repository");
+const publicStorage = require("../../../../src/core/storage/publicStorage");
 
 jest.mock("../../../../src/modules/restaurant/restaurant.repository", () => ({
     getRestaurantById: jest.fn(),
@@ -10,6 +11,13 @@ jest.mock("../../../../src/modules/restaurant/restaurant.repository", () => ({
     countPublicRestaurants: jest.fn(),
     getRestaurantsByOwner: jest.fn(),
     updateRestaurant: jest.fn(),
+}));
+jest.mock("../../../../src/core/storage/publicStorage", () => ({
+    buildPublicImageKey: jest.requireActual(
+        "../../../../src/core/storage/publicStorage"
+    ).buildPublicImageKey,
+    createImageUploadUrl: jest.fn(),
+    removePublicImages: jest.fn(),
 }));
 
 describe("Restaurant Service", () => {
@@ -118,8 +126,10 @@ describe("Restaurant Service", () => {
                 "_id",
                 "address",
                 "contactPhone",
+                "coverImageUrl",
                 "description",
                 "isOpen",
+                "logoUrl",
                 "name",
             ]);
         });
@@ -140,6 +150,8 @@ describe("Restaurant Service", () => {
                 description: "Local grilled food",
                 contactPhone: "+201012345678",
                 address,
+                logoUrl: null,
+                coverImageUrl: null,
                 isOpen: true,
             });
         });
@@ -270,6 +282,73 @@ describe("Restaurant Service", () => {
                 status: 404,
                 message: "Restaurant not found",
             });
+        });
+
+        it("should update branding image URLs and expose them in owner views", async () => {
+            const logoUrl = "https://media.example.test/restaurants/r-1/logo.png";
+            const coverImageUrl = "https://media.example.test/restaurants/r-1/cover.webp";
+            restaurantRepo.updateRestaurant.mockResolvedValue(
+                makeRestaurant({ logoUrl, coverImageUrl })
+            );
+
+            const restaurant = await service.updateMyRestaurant(
+                restaurantId,
+                ownerId,
+                { logoUrl, coverImageUrl }
+            );
+
+            expect(restaurantRepo.updateRestaurant).toHaveBeenCalledWith(
+                { _id: restaurantId, ownerId },
+                { $set: { logoUrl, coverImageUrl } }
+            );
+            expect(restaurant.logoUrl).toBe(logoUrl);
+            expect(restaurant.coverImageUrl).toBe(coverImageUrl);
+        });
+
+        it("should delete replaced managed branding images after an update", async () => {
+            const oldLogo = "https://media.example.test/assets/restaurants/r-1/old-logo.png";
+            const newLogo = "https://media.example.test/assets/restaurants/r-1/new-logo.png";
+            const coverImageUrl = "https://media.example.test/assets/restaurants/r-1/cover.webp";
+            restaurantRepo.getRestaurantById.mockResolvedValue(
+                makeRestaurant({ logoUrl: oldLogo, coverImageUrl })
+            );
+            restaurantRepo.updateRestaurant.mockResolvedValue(
+                makeRestaurant({ logoUrl: newLogo, coverImageUrl: null })
+            );
+            await service.updateMyRestaurant(restaurantId, ownerId, {
+                logoUrl: newLogo,
+                coverImageUrl: null,
+            });
+
+            expect(publicStorage.removePublicImages).toHaveBeenCalledWith([
+                oldLogo,
+                coverImageUrl,
+            ]);
+        });
+    });
+
+    describe("createImageUploadUrl", () => {
+        it("should presign logo and cover uploads under the restaurant prefix", async () => {
+            const restaurant = makeRestaurant();
+            publicStorage.createImageUploadUrl.mockResolvedValue({
+                url: "https://upload.example.test/signed",
+                publicUrl: "https://media.example.test/restaurants/r-1/logo.png",
+            });
+
+            const result = await service.createImageUploadUrl(restaurant, {
+                kind: "cover",
+                contentType: "image/png",
+                sizeBytes: 2048,
+            });
+
+            expect(publicStorage.createImageUploadUrl).toHaveBeenCalledWith({
+                key: expect.stringMatching(
+                    /^restaurants\/[0-9a-f]+\/cover\/[0-9a-f-]+\.png$/
+                ),
+                contentType: "image/png",
+                sizeBytes: 2048,
+            });
+            expect(result.url).toBe("https://upload.example.test/signed");
         });
     });
 

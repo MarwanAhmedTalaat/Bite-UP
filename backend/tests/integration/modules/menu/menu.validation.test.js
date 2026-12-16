@@ -6,6 +6,7 @@ const {
     itemAvailabilitySchema,
     publicItemListQuerySchema,
     managedItemListQuerySchema,
+    menuItemImageUploadSchema,
 } = require("../../../../src/modules/menu/menu.validation");
 
 describe("Menu Validation", () => {
@@ -107,6 +108,28 @@ describe("Menu Validation", () => {
             expect(result.success).toBe(true);
             expect(result.data.comboComponents[0].quantity).toBe(1);
             expect(result.data.comboComponents[1].quantity).toBe(2);
+        });
+
+        it("should accept and validate optional image URLs on create and update", () => {
+            const imageUrl = "https://media.example.test/restaurants/r-1/menu-items/burger.png";
+
+            expect(
+                createItemSchema.safeParse({ ...regularItem, imageUrl }).data.imageUrl
+            ).toBe(imageUrl);
+            expect(createItemSchema.safeParse({ ...regularItem, imageUrl: null }).success).toBe(
+                true
+            );
+            expect(updateItemSchema.safeParse({ imageUrl }).success).toBe(true);
+            expect(updateItemSchema.safeParse({ imageUrl: null }).success).toBe(true);
+
+            for (const invalidUrl of ["not-a-url", "javascript:alert(1)", "ftp://x.test/a.png"]) {
+                expect(
+                    createItemSchema.safeParse({ ...regularItem, imageUrl: invalidUrl }).success
+                ).toBe(false);
+                expect(updateItemSchema.safeParse({ imageUrl: invalidUrl }).success).toBe(
+                    false
+                );
+            }
         });
 
         it("should coerce prep times from strings", () => {
@@ -225,6 +248,28 @@ describe("Menu Validation", () => {
                     comboComponents: [{ itemId: componentId }, { itemId: componentId }],
                 }).success
             ).toBe(false);
+        });
+    });
+
+    describe("menuItemImageUploadSchema", () => {
+        it("should accept supported image types within the size limit", () => {
+            for (const contentType of ["image/jpeg", "image/png", "image/webp"]) {
+                expect(
+                    menuItemImageUploadSchema.safeParse({ contentType, sizeBytes: 1024 })
+                        .success
+                ).toBe(true);
+            }
+        });
+
+        it("should reject unsupported types, sizes, and extra fields", () => {
+            for (const payload of [
+                { contentType: "image/gif", sizeBytes: 1024 },
+                { contentType: "image/png", sizeBytes: 0 },
+                { contentType: "image/png", sizeBytes: 5 * 1024 * 1024 + 1 },
+                { contentType: "image/png", sizeBytes: 1024, itemId: "64b000000000000000000001" },
+            ]) {
+                expect(menuItemImageUploadSchema.safeParse(payload).success).toBe(false);
+            }
         });
     });
 

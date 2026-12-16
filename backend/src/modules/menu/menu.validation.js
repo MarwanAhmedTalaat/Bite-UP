@@ -1,4 +1,8 @@
 const { z } = require("zod");
+const {
+    publicImageUrlSchema,
+    publicImageUploadSchema,
+} = require("../../core/validation/publicMedia");
 
 const nameField = z.string().trim().min(2).max(100);
 
@@ -22,6 +26,7 @@ const itemDetailsFields = {
     categoryId: z.string().trim().min(1),
     name: nameField,
     description: z.string().trim().min(1).max(1000).optional(),
+    imageUrl: publicImageUrlSchema.nullable().optional(),
     price: z.number().min(0.01).max(100000),
     prepTimeMinutes: z.coerce.number().int().min(1).max(240).optional(),
 };
@@ -56,12 +61,15 @@ const createItemSchema = z.discriminatedUnion("type", [
 const updateItemSchema = z.object({
     name: nameField.optional(),
     description: z.string().trim().min(1).max(1000).optional(),
+    imageUrl: publicImageUrlSchema.nullable().optional(),
     price: z.number().min(0.01).max(100000).optional(),
     prepTimeMinutes: z.coerce.number().int().min(1).max(240).optional(),
     comboComponents: comboComponentsSchema.optional(),
 }).strict().refine(data => Object.keys(data).length > 0, {
     message: "At least one field must be provided",
 });
+
+const menuItemImageUploadSchema = publicImageUploadSchema;
 
 const itemAvailabilitySchema = z.object({
     isAvailable: z.boolean(),
@@ -90,6 +98,7 @@ module.exports = {
     updateCategorySchema,
     createItemSchema,
     updateItemSchema,
+    menuItemImageUploadSchema,
     itemAvailabilitySchema,
     publicItemListQuerySchema,
     managedItemListQuerySchema,

@@ -4,6 +4,7 @@ const service = require("../../../../src/modules/menu/menuItem.service");
 const itemRepo = require("../../../../src/modules/menu/menuItem.repository");
 const categoryRepo = require("../../../../src/modules/menu/menuCategory.repository");
 const restaurantService = require("../../../../src/modules/restaurant/restaurant.service");
+const publicStorage = require("../../../../src/core/storage/publicStorage");
 const AppError = require("../../../../src/core/utils/AppError");
 
 jest.mock("../../../../src/modules/menu/menuItem.repository", () => ({
@@ -26,6 +27,13 @@ jest.mock("../../../../src/modules/menu/menuCategory.repository", () => ({
 }));
 jest.mock("../../../../src/modules/restaurant/restaurant.service", () => ({
     getPublicRestaurant: jest.fn(),
+}));
+jest.mock("../../../../src/core/storage/publicStorage", () => ({
+    buildPublicImageKey: jest.requireActual(
+        "../../../../src/core/storage/publicStorage"
+    ).buildPublicImageKey,
+    createImageUploadUrl: jest.fn(),
+    removePublicImages: jest.fn(),
 }));
 
 describe("Menu Item Service", () => {
@@ -99,8 +107,20 @@ describe("Menu Item Service", () => {
                 description: null,
                 price: 25.5,
                 prepTimeMinutes: null,
+                imageUrl: null,
             });
             expect(item.type).toBe("regular");
+        });
+
+        it("should store a provided public image URL on the item", async () => {
+            const imageUrl =
+                "https://media.example.test/restaurants/r-1/menu-items/burger.png";
+
+            await service.createItem(restaurant, { ...regularPayload, imageUrl });
+
+            expect(itemRepo.createItem).toHaveBeenCalledWith(
+                expect.objectContaining({ imageUrl })
+            );
         });
 
         it("should reject categories outside the restaurant uniformly", async () => {
@@ -401,6 +421,7 @@ describe("Menu Item Service", () => {
                 description: null,
                 price: 25.5,
                 prepTimeMinutes: null,
+                imageUrl: null,
             });
         });
 
@@ -614,6 +635,31 @@ describe("Menu Item Service", () => {
             expect(itemRepo.updateItem).not.toHaveBeenCalled();
         });
 
+        it("should update the image URL and delete the replaced managed image", async () => {
+            const oldImageUrl =
+                "https://media.example.test/assets/restaurants/r-1/menu-items/old.png";
+            const newImageUrl =
+                "https://media.example.test/assets/restaurants/r-1/menu-items/new.png";
+            itemRepo.getItemForRestaurant.mockResolvedValue(
+                makeItem({ imageUrl: oldImageUrl })
+            );
+            itemRepo.updateItem.mockResolvedValue(
+                makeItem({ imageUrl: newImageUrl })
+            );
+            const item = await service.updateItem(restaurant, itemId, {
+                imageUrl: newImageUrl,
+            });
+
+            expect(itemRepo.updateItem).toHaveBeenCalledWith(
+                { _id: itemId, restaurantId },
+                { $set: { imageUrl: newImageUrl } }
+            );
+            expect(publicStorage.removePublicImages).toHaveBeenCalledWith([
+                oldImageUrl,
+            ]);
+            expect(item.imageUrl).toBe(newImageUrl);
+        });
+
         it("should reject an update without any allowed field", async () => {
             await expect(
                 service.updateItem(restaurant, itemId.toString(), { isAvailable: false })
@@ -704,6 +750,41 @@ describe("Menu Item Service", () => {
             });
 
             expect(itemRepo.deleteItem).not.toHaveBeenCalled();
+        });
+
+        it("should delete the item image from public storage", async () => {
+            const imageUrl =
+                "https://media.example.test/assets/restaurants/r-1/menu-items/item.png";
+            itemRepo.getItemForRestaurant.mockResolvedValue(makeItem({ imageUrl }));
+            itemRepo.deleteItem.mockResolvedValue(makeItem({ imageUrl }));
+            await service.deleteItem(restaurant, itemId.toString());
+
+            expect(publicStorage.removePublicImages).toHaveBeenCalledWith([
+                imageUrl,
+            ]);
+        });
+    });
+
+    describe("createItemImageUploadUrl", () => {
+        it("should presign menu item image uploads under the restaurant prefix", async () => {
+            publicStorage.createImageUploadUrl.mockResolvedValue({
+                url: "https://upload.example.test/signed",
+                publicUrl: "https://media.example.test/restaurants/r-1/menu-items/item.webp",
+            });
+
+            const result = await service.createItemImageUploadUrl(restaurant, {
+                contentType: "image/webp",
+                sizeBytes: 4096,
+            });
+
+            expect(publicStorage.createImageUploadUrl).toHaveBeenCalledWith({
+                key: expect.stringMatching(
+                    /^restaurants\/[0-9a-f]+\/menu-items\/[0-9a-f-]+\.webp$/
+                ),
+                contentType: "image/webp",
+                sizeBytes: 4096,
+            });
+            expect(result.url).toBe("https://upload.example.test/signed");
         });
     });
 });

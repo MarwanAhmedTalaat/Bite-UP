@@ -145,3 +145,15 @@ exports.deleteItem = catchAsync(async (req, res) => {
 
     return res.status(204).end();
 });
+
+exports.createItemImageUploadUrl = catchAsync(async (req, res) => {
+    const result = await itemService.createItemImageUploadUrl(
+        req.restaurant,
+        req.body
+    );
+
+    return res.status(200).json({
+        success: true,
+        data: result,
+    });
+});

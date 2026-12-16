@@ -17,6 +17,14 @@ exports.updateMe = catchAsync(async (req, res) => {
     })
 });
 
+exports.createAvatarUploadUrl = catchAsync(async (req, res) => {
+    const result = await userService.createAvatarUploadUrl(req.user._id, req.body);
+    res.status(200).json({
+        status: "success",
+        data: result,
+    });
+});
+
 exports.getUser = catchAsync(async (req, res) => {
     const user = await userService.getUser(req.params.id);
     res.status(200).json({

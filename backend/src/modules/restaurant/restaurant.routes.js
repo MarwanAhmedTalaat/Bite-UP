@@ -2,9 +2,11 @@ const express = require("express");
 const controller = require("./restaurant.controller");
 const validate = require("../../core/middleware/Validation");
 const authMiddleware = require("../../core/middleware/auth.middleware");
+const { documentUploadLimiter } = require("../../core/middleware/rateLimit");
 const { requireRestaurantOwner, requireRestaurantRole } = require("../restaurant-staff/restaurantStaff.middleware");
 const {
     updateRestaurantSchema,
+    restaurantImageUploadSchema,
     availabilitySchema,
     suspendRestaurantSchema,
 } = require("./restaurant.validation");
@@ -21,6 +23,14 @@ router.patch(
     requireRestaurantOwner,
     validate(updateRestaurantSchema),
     controller.updateMyRestaurant
+);
+router.post(
+    "/:restaurantId/images/presign",
+    authMiddleware.protect,
+    requireRestaurantOwner,
+    documentUploadLimiter,
+    validate(restaurantImageUploadSchema),
+    controller.createImageUploadUrl
 );
 router.patch(
     "/:restaurantId/availability",

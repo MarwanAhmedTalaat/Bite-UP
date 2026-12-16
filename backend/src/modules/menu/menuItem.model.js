@@ -47,6 +47,12 @@ const menuItemSchema = new mongoose.Schema(
             maxlength: 1000,
             default: null,
         },
+        imageUrl: {
+            type: String,
+            trim: true,
+            maxlength: 2048,
+            default: null,
+        },
         price: {
             type: Number,
             required: true,

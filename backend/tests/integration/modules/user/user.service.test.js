@@ -5,8 +5,16 @@ jest.mock("../../../../src/modules/user/user.repository", () => ({
     updateUser: jest.fn(),
     deleteUser: jest.fn(),
 }));
+jest.mock("../../../../src/core/storage/publicStorage", () => ({
+    buildPublicImageKey: jest.requireActual(
+        "../../../../src/core/storage/publicStorage"
+    ).buildPublicImageKey,
+    createImageUploadUrl: jest.fn(),
+    removePublicImages: jest.fn(),
+}));
 
 const userRepo = require("../../../../src/modules/user/user.repository");
+const publicStorage = require("../../../../src/core/storage/publicStorage");
 const userService = require("../../../../src/modules/user/user.service");
 
 describe("User Service", () => {
@@ -124,6 +132,81 @@ describe("User Service", () => {
             });
         });
     });
+    describe("createAvatarUploadUrl", () => {
+        it("should presign an avatar upload under the user's key prefix", async () => {
+            publicStorage.createImageUploadUrl.mockResolvedValue({
+                url: "https://upload.example.test/signed",
+                publicUrl: "https://media.example.test/avatars/user-1/photo.jpg",
+            });
+
+            const result = await userService.createAvatarUploadUrl("user-1", {
+                contentType: "image/jpeg",
+                sizeBytes: 2048,
+            });
+
+            expect(publicStorage.createImageUploadUrl).toHaveBeenCalledWith({
+                key: expect.stringMatching(/^avatars\/user-1\/[0-9a-f-]+\.jpg$/),
+                contentType: "image/jpeg",
+                sizeBytes: 2048,
+            });
+            expect(result.publicUrl).toBe(
+                "https://media.example.test/avatars/user-1/photo.jpg"
+            );
+        });
+    });
+
+    describe("avatar cleanup", () => {
+        it("should delete the replaced managed avatar after a profile update", async () => {
+            userRepo.getUser.mockResolvedValue({
+                _id: "user-1",
+                avatar: "https://media.example.test/assets/avatars/user-1/old.jpg",
+            });
+            userRepo.updateUser.mockResolvedValue({
+                _id: "user-1",
+                avatar: "https://media.example.test/assets/avatars/user-1/new.jpg",
+            });
+            await userService.updateMe("user-1", {
+                avatar: "https://media.example.test/assets/avatars/user-1/new.jpg",
+            });
+
+            expect(publicStorage.removePublicImages).toHaveBeenCalledWith([
+                "https://media.example.test/assets/avatars/user-1/old.jpg",
+            ]);
+        });
+
+        it("should not delete an avatar that did not change or is not managed", async () => {
+            userRepo.getUser.mockResolvedValue({
+                _id: "user-1",
+                avatar: "https://external.example.test/avatar.png",
+            });
+            userRepo.updateUser.mockResolvedValue({
+                _id: "user-1",
+                avatar: "https://external.example.test/avatar.png",
+            });
+            await userService.updateMe("user-1", {
+                avatar: "https://external.example.test/avatar.png",
+            });
+
+            expect(publicStorage.removePublicImages).not.toHaveBeenCalled();
+        });
+
+        it("should clean up a replaced avatar during an admin update", async () => {
+            userRepo.getUser.mockResolvedValue({
+                _id: "user-1",
+                avatar: "https://media.example.test/assets/avatars/user-1/old.png",
+            });
+            userRepo.updateUser.mockResolvedValue({
+                _id: "user-1",
+                avatar: null,
+            });
+            await userService.updateUserByAdmin("user-1", { avatar: null });
+
+            expect(publicStorage.removePublicImages).toHaveBeenCalledWith([
+                "https://media.example.test/assets/avatars/user-1/old.png",
+            ]);
+        });
+    });
+
     describe("updateUserByAdmin", () => {
         it("should reject updates with no allowed fields", async () => {
             await expect(

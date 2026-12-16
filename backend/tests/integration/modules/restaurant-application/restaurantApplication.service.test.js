@@ -11,7 +11,7 @@ const userAuthRepo = require("../../../../src/modules/auth/userAuth.repository")
 const userRepo = require("../../../../src/modules/user/user.repository");
 const restaurantRepo = require("../../../../src/modules/restaurant/restaurant.repository");
 const authService = require("../../../../src/modules/auth/auth.service");
-const storage = require("../../../../src/core/storage/s3Storage");
+const storage = require("../../../../src/core/storage/privateStorage");
 
 jest.mock(
     "../../../../src/modules/restaurant-application/restaurantApplication.repository",
@@ -36,7 +36,7 @@ jest.mock("../../../../src/modules/auth/auth.service", () => ({
     provisionPendingOwner: jest.fn(),
     sendOwnerActivationEmail: jest.fn(),
 }));
-jest.mock("../../../../src/core/storage/s3Storage", () => ({
+jest.mock("../../../../src/core/storage/privateStorage", () => ({
     createUploadUrl: jest.fn(),
     createDownloadUrl: jest.fn(),
     headObject: jest.fn(),

@@ -443,8 +443,30 @@ describe("Menu Routes", () => {
             expect(itemService.createItem).toHaveBeenLastCalledWith(restaurant, comboPayload);
         });
 
+        it("should accept an optional public image URL when creating and updating items", async () => {
+            const imageUrl = "https://media.example.test/restaurants/r-1/menu-items/burger.png";
+            const created = await managementRequest(
+                "post",
+                `${menuUrl}/management/items`,
+                owner,
+                { ...regularPayload, imageUrl }
+            );
+            const updated = await managementRequest("patch", itemUrl, owner, { imageUrl: null });
+
+            expect(created.status).toBe(201);
+            expect(itemService.createItem).toHaveBeenCalledWith(restaurant, {
+                ...regularPayload,
+                imageUrl,
+            });
+            expect(updated.status).toBe(200);
+            expect(itemService.updateItem).toHaveBeenCalledWith(restaurant, itemId, {
+                imageUrl: null,
+            });
+        });
+
         it("should reject invalid item payloads before the service", async () => {
             for (const body of [
+                { ...regularPayload, imageUrl: "javascript:alert(1)" },
                 { ...regularPayload, type: "special" },
                 { ...comboPayload, comboComponents: [{ itemId: "64b000000000000000000014" }] },
                 { ...regularPayload, price: 0 },
@@ -607,6 +629,90 @@ describe("Menu Routes", () => {
             const conflicted = await managementRequest("delete", itemUrl, owner);
 
             expect(conflicted.status).toBe(409);
+        });
+    });
+
+    describe("POST /api/restaurants/:restaurantId/menu/management/items/images/presign", () => {
+        const presignUrl = `${menuUrl}/management/items/images/presign`;
+        const payload = {
+            contentType: "image/webp",
+            sizeBytes: 4096,
+        };
+
+        it("should require authentication", async () => {
+            const response = await request(app).post(presignUrl).send(payload);
+
+            expect(response.status).toBe(401);
+            expect(itemService.createItemImageUploadUrl).not.toHaveBeenCalled();
+        });
+
+        it("should let the owner and active managers request a menu item image upload URL", async () => {
+            itemService.createItemImageUploadUrl.mockResolvedValue({
+                url: "https://upload.example.test/signed",
+                publicUrl: "https://media.example.test/restaurants/r-1/menu-items/burger.webp",
+            });
+
+            const ownerResponse = await managementRequest(
+                "post",
+                presignUrl,
+                owner,
+                payload
+            );
+
+            assignStaffRole(manager, "manager");
+            const managerResponse = await managementRequest(
+                "post",
+                presignUrl,
+                manager,
+                payload
+            );
+
+            expect(ownerResponse.status).toBe(200);
+            expect(managerResponse.status).toBe(200);
+            expect(ownerResponse.body.data.publicUrl).toBe(
+                "https://media.example.test/restaurants/r-1/menu-items/burger.webp"
+            );
+            expect(itemService.createItemImageUploadUrl).toHaveBeenCalledWith(
+                restaurant,
+                payload
+            );
+        });
+
+        it("should reject cashiers, kitchen staff, outsiders, and other owners", async () => {
+            assignStaffRole(cashier, "cashier");
+            assignStaffRole(kitchen, "kitchen");
+
+            for (const account of [cashier, kitchen, customer, otherOwner]) {
+                const response = await managementRequest(
+                    "post",
+                    presignUrl,
+                    account,
+                    payload
+                );
+
+                expect(response.status).toBe(403);
+            }
+            expect(itemService.createItemImageUploadUrl).not.toHaveBeenCalled();
+        });
+
+        it("should validate item image upload payloads before the service", async () => {
+            for (const body of [
+                { ...payload, contentType: "image/gif" },
+                { ...payload, contentType: "application/pdf" },
+                { ...payload, sizeBytes: 0 },
+                { ...payload, sizeBytes: 5 * 1024 * 1024 + 1 },
+                { ...payload, key: "restaurants/other/item.webp" },
+            ]) {
+                const response = await managementRequest(
+                    "post",
+                    presignUrl,
+                    owner,
+                    body
+                );
+
+                expect(response.status).toBe(400);
+            }
+            expect(itemService.createItemImageUploadUrl).not.toHaveBeenCalled();
         });
     });
 
