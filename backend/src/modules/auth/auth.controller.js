@@ -23,17 +23,19 @@ const setCsrfCookie = (res, csrfToken) => {
 };
 
 const sendAuthResponse = (res, result, clientType, statusCode = 200) => {
-    const { refreshToken, ...responseData } = result;
+    const responseData = {
+        accessToken: result.accessToken,
+    };
 
     if (clientType === "web") {
-        const csrfToken = csrf.generateCsrfToken(refreshToken);
+        const csrfToken = csrf.generateCsrfToken(result.refreshToken);
 
-        setRefreshTokenCookie(res, refreshToken);
+        setRefreshTokenCookie(res, result.refreshToken);
         setCsrfCookie(res, csrfToken);
 
         responseData.csrfToken = csrfToken;
     } else {
-        responseData.refreshToken = refreshToken;
+        responseData.refreshToken = result.refreshToken;
     }
 
     return res.status(statusCode).json({

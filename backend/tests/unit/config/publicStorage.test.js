@@ -32,6 +32,8 @@ describe("Public Storage Configuration", () => {
             region: "us-east-1",
             endpoint: "https://account-id.r2.cloudflarestorage.com",
             forcePathStyle: true,
+            requestChecksumCalculation: "WHEN_REQUIRED",
+            responseChecksumValidation: "WHEN_REQUIRED",
             credentials: {
                 accessKeyId: "fallback-access-key",
                 secretAccessKey: "fallback-secret-key",

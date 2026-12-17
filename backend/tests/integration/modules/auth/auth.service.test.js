@@ -301,16 +301,11 @@ describe("Auth Service", () => {
             );
 
             expect(result).toEqual({
-                user: {
-                    id: createdUser._id,
-                    firstName: createdUser.firstName,
-                    lastName: createdUser.lastName,
-                    avatar: createdUser.avatar,
-                    role: createdUser.role,
-                },
                 accessToken: "accessToken123",
                 refreshToken: "refreshToken123",
             });
+            expect(result).not.toHaveProperty("user");
+            expect(result).not.toHaveProperty("role");
         });
 
         it("should normalize email before searching", async () => {
@@ -398,12 +393,16 @@ describe("Auth Service", () => {
             ).rejects.toMatchObject({ status: 403 });
         });
 
-        it("should not return password hash", async () => {
+        it("should return only tokens without user fields", async () => {
             const result = await authService.login(loginData);
 
-            expect(result.user).not.toHaveProperty("passwordHash");
-            expect(result.user).not.toHaveProperty("email");
-            expect(result.user).not.toHaveProperty("phone");
+            expect(Object.keys(result).sort()).toEqual([
+                "accessToken",
+                "refreshToken",
+            ]);
+            expect(JSON.stringify(result)).not.toMatch(
+                /passwordHash|email|phone|role|firstName|lastName|avatar/
+            );
         });
 
         it("should propagate session creation errors", async () => {
@@ -450,7 +449,12 @@ describe("Auth Service", () => {
                 mongoSession
             );
 
-            expect(result.accessToken).toBe("accessToken123");
+            expect(result).toEqual({
+                accessToken: "accessToken123",
+                refreshToken: "refreshToken123",
+            });
+            expect(result).not.toHaveProperty("user");
+            expect(result).not.toHaveProperty("role");
         });
 
         it("should login using an existing Google account", async () => {
@@ -559,16 +563,11 @@ describe("Auth Service", () => {
             );
 
             expect(result).toEqual({
-                user: {
-                    id: createdUser._id,
-                    firstName: createdUser.firstName,
-                    lastName: createdUser.lastName,
-                    avatar: createdUser.avatar,
-                    role: createdUser.role,
-                },
                 accessToken: "accessToken123",
                 refreshToken: "newRefreshToken123",
             });
+            expect(result).not.toHaveProperty("user");
+            expect(result).not.toHaveProperty("role");
         });
 
         it("should reject if user is unavailable", async () => {

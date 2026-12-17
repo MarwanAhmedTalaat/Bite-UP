@@ -70,8 +70,12 @@ describe("User Validation", () => {
                 { contentType: "image/gif", sizeBytes: 2048 },
                 { contentType: "application/pdf", sizeBytes: 2048 },
                 { contentType: "image/jpeg", sizeBytes: 0 },
+                { contentType: "image/jpeg", sizeBytes: -1 },
+                { contentType: "image/jpeg", sizeBytes: 1024.5 },
                 { contentType: "image/jpeg", sizeBytes: 5 * 1024 * 1024 + 1 },
                 { contentType: "image/jpeg", sizeBytes: "2048" },
+                { contentType: "image/jpeg" },
+                { sizeBytes: 2048 },
                 { contentType: "image/jpeg", sizeBytes: 2048, key: "avatars/other.jpg" },
             ]) {
                 expect(avatarUploadSchema.safeParse(payload).success).toBe(false);

@@ -160,7 +160,6 @@ const createPublicStorage = ({
                 Bucket: bucket,
                 Key: objectKey,
                 ContentType: contentType,
-                ContentLength: sizeBytes,
                 CacheControl: "public, max-age=31536000, immutable",
                 IfNoneMatch: "*",
             });
@@ -172,7 +171,6 @@ const createPublicStorage = ({
                 expiresIn,
                 headers: {
                     "Content-Type": contentType,
-                    "Content-Length": String(sizeBytes),
                     "If-None-Match": "*",
                 },
             };
