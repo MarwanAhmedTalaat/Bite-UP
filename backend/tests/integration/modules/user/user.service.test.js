@@ -43,6 +43,38 @@ describe("User Service", () => {
         });
     });
 
+    describe("getMyProfile", () => {
+        it("should return only safe profile fields", async () => {
+            userRepo.getUser.mockResolvedValue({
+                _id: "user-1",
+                firstName: "Marwan",
+                lastName: "Ahmed",
+                avatar: "https://media.example.test/avatar.jpg",
+                role: "admin",
+                accountStatus: "active",
+                isDeleted: false,
+                createdAt: new Date(),
+                updatedAt: new Date(),
+                __v: 0,
+                passwordHash: "hashed",
+            });
+
+            await expect(userService.getMyProfile("user-1")).resolves.toEqual({
+                _id: "user-1",
+                firstName: "Marwan",
+                lastName: "Ahmed",
+                avatar: "https://media.example.test/avatar.jpg",
+            });
+        });
+
+        it("should propagate the not-found error", async () => {
+            userRepo.getUser.mockResolvedValue(null);
+
+            await expect(userService.getMyProfile("user-1"))
+                .rejects.toMatchObject({ status: 404 });
+        });
+    });
+
     describe("getAllUsers", () => {
         it("should return all users", async () => {
             const users = [{ _id: "user-1" }, { _id: "user-2" }];
@@ -59,7 +91,41 @@ describe("User Service", () => {
 
             await expect(
                 userService.updateMe("user-1", { firstName: "Marwan" })
-            ).resolves.toEqual(updatedUser);
+            ).resolves.toEqual({
+                _id: "user-1",
+                firstName: "Marwan",
+                lastName: undefined,
+                avatar: undefined,
+            });
+            userRepo.getUser.mockResolvedValue({
+                _id: "user-1",
+                firstName: "Marwan",
+                lastName: "Ahmed",
+                avatar: null,
+                role: "admin",
+                accountStatus: "active",
+            });
+            userRepo.updateUser.mockResolvedValue({
+                _id: "user-1",
+                firstName: "Marwan",
+                lastName: "Ahmed",
+                avatar: null,
+                role: "admin",
+                accountStatus: "active",
+            });
+
+            const result = await userService.updateMe("user-1", {
+                firstName: "Marwan",
+            });
+
+            expect(result).toEqual({
+                _id: "user-1",
+                firstName: "Marwan",
+                lastName: "Ahmed",
+                avatar: null,
+            });
+            expect(result).not.toHaveProperty("role");
+            expect(result).not.toHaveProperty("accountStatus");
 
             expect(userRepo.updateUser).toHaveBeenCalledWith(
                 { _id: "user-1", isDeleted: false },

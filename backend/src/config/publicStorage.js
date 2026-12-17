@@ -59,7 +59,11 @@ const getPublicStorageConfig = (env = process.env) => {
     };
 };
 
-const toPublicS3ClientConfig = config => toS3ClientConfig(config);
+const toPublicS3ClientConfig = config => ({
+    ...toS3ClientConfig(config),
+    requestChecksumCalculation: "WHEN_REQUIRED",
+    responseChecksumValidation: "WHEN_REQUIRED",
+});
 
 const normalizePublicObjectKey = key => {
     if (typeof key !== "string") {

@@ -2,7 +2,7 @@ const userService = require("./user.service.js");
 const catchAsync = require("../../core/utils/catchAsync.js");
 
 exports.getMe = catchAsync(async (req, res) => {
-    const user = await userService.getUser(req.user._id);
+    const user = await userService.getMyProfile(req.user._id);
     res.status(200).json({
         status: "success",
         data: { user } 
@@ -51,9 +51,6 @@ exports.updateUser = catchAsync(async (req, res) => {
 });
 
 exports.deleteUser = catchAsync(async (req, res) => {
-    const user = await userService.deleteUser(req.params.id);
-    res.status(204).json({
-        status: "success",
-        message: `User ${user.firstName} ${user.lastName} deleted successfully`,
-    });
+    await userService.deleteUser(req.params.id);
+    res.status(204).end();
 });

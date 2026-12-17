@@ -37,10 +37,10 @@ describe("Public Storage", () => {
             Bucket: "public-test-bucket",
             Key: "avatars/user-1/photo.jpg",
             ContentType: "image/jpeg",
-            ContentLength: 2048,
             CacheControl: "public, max-age=31536000, immutable",
             IfNoneMatch: "*",
         });
+        expect(command.input.ContentLength).toBeUndefined();
         expect(command.input.ServerSideEncryption).toBeUndefined();
         expect(getSignedUrl).toHaveBeenCalledWith(client, command, { expiresIn: 300 });
         expect(result).toEqual({
@@ -50,10 +50,10 @@ describe("Public Storage", () => {
             expiresIn: 300,
             headers: {
                 "Content-Type": "image/jpeg",
-                "Content-Length": "2048",
                 "If-None-Match": "*",
             },
         });
+        expect(result.headers).not.toHaveProperty("Content-Length");
     });
 
     it("should build encoded public URLs and extract managed object keys", () => {
@@ -100,6 +100,12 @@ describe("Public Storage", () => {
         expect(uploadUrl.searchParams.get("X-Amz-Credential")).toContain(
             "/us-ashburn-1/s3/aws4_request"
         );
+        expect(uploadUrl.searchParams.get("x-amz-checksum-crc32")).toBeNull();
+        expect(uploadUrl.searchParams.get("x-amz-sdk-checksum-algorithm")).toBeNull();
+        expect(uploadUrl.searchParams.get("X-Amz-SignedHeaders")).not.toContain(
+            "content-length"
+        );
+        expect(upload.headers).not.toHaveProperty("Content-Length");
         expect(upload.url).not.toContain("server-side-encryption");
         expect(upload.publicUrl).toBe(
             "https://media.example.test/assets/restaurants/r-1/menu-items/item.jpg"
@@ -130,6 +136,8 @@ describe("Public Storage", () => {
             region: "auto",
             endpoint: "https://account-id.r2.cloudflarestorage.com",
             forcePathStyle: true,
+            requestChecksumCalculation: "WHEN_REQUIRED",
+            responseChecksumValidation: "WHEN_REQUIRED",
             credentials: {
                 accessKeyId: "test-access-key",
                 secretAccessKey: "test-secret-key",

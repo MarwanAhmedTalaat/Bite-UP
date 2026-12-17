@@ -5,6 +5,7 @@ jest.mock("../../../../src/modules/user/user.repository", () => ({
 
 jest.mock("../../../../src/modules/user/user.service", () => ({
     getUser: jest.fn(),
+    getMyProfile: jest.fn(),
     getAllUsers: jest.fn(),
     updateMe: jest.fn(),
     updateUserByAdmin: jest.fn(),
@@ -59,18 +60,27 @@ describe("User Routes", () => {
     afterEach(() => jest.clearAllMocks());
 
     describe("GET /api/users/profile", () => {
-        it("should return the authenticated user's profile", async () => {
-            userService.getUser.mockResolvedValue(customer);
+        it("should return only safe profile fields", async () => {
+            const safeProfile = {
+                _id: customer._id,
+                firstName: customer.firstName,
+                lastName: customer.lastName,
+                avatar: null,
+            };
+            userService.getMyProfile.mockResolvedValue(safeProfile);
 
             const response = await request(app)
                 .get("/api/users/profile")
                 .set("Authorization", "Bearer valid-token");
 
             expect(response.status).toBe(200);
-            expect(response.body.data.user).toMatchObject({
-                _id: customer._id,
-                role: "customer",
+            expect(response.body).toEqual({
+                status: "success",
+                data: { user: safeProfile },
             });
+            expect(response.body.data.user).not.toHaveProperty("role");
+            expect(response.body.data.user).not.toHaveProperty("accountStatus");
+            expect(response.body.data.user).not.toHaveProperty("isDeleted");
         });
     });
 
@@ -110,7 +120,6 @@ describe("User Routes", () => {
             expiresIn: 300,
             headers: {
                 "Content-Type": "image/jpeg",
-                "Content-Length": "2048",
                 "If-None-Match": "*",
             },
         };
@@ -187,16 +196,15 @@ describe("User Routes", () => {
         it("should allow admin to delete a user", async () => {
             token.verifyAccessToken.mockReturnValue({ userId: "admin-1" });
             userRepo.getUser.mockResolvedValue(admin);
-            userService.deleteUser.mockResolvedValue({
-                ...customer,
-                isDeleted: true,
-            });
+            userService.deleteUser.mockResolvedValue(undefined);
 
             const response = await request(app)
                 .delete("/api/users/customer-1")
                 .set("Authorization", "Bearer valid-token");
 
             expect(response.status).toBe(204);
+            expect(response.text).toBe("");
+            expect(response.headers["content-type"]).toBeUndefined();
             expect(userService.deleteUser).toHaveBeenCalledWith("customer-1");
         });
     });

@@ -208,11 +208,12 @@ describe("Auth Routes", () => {
             expect(response.body).toEqual({
                 success: true,
                 data: {
-                    user: loginResult.user,
                     accessToken: "access-token",
                     csrfToken: expectedCsrfToken,
                 },
             });
+            expect(response.body.data).not.toHaveProperty("user");
+            expect(response.body.data).not.toHaveProperty("role");
 
             const cookies = response.headers["set-cookie"];
 
@@ -256,8 +257,13 @@ describe("Auth Routes", () => {
 
             expect(response.body).toEqual({
                 success: true,
-                data: loginResult,
+                data: {
+                    accessToken: "access-token",
+                    refreshToken: "refresh-token",
+                },
             });
+            expect(response.body.data).not.toHaveProperty("user");
+            expect(response.body.data).not.toHaveProperty("role");
 
             expect(response.headers["set-cookie"]).toBeUndefined();
 

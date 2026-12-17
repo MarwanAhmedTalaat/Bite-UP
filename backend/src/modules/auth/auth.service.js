@@ -93,13 +93,6 @@ const createAuthResponse = async (user, deviceInfo, ipAddress) => {
     );
 
     return {
-        user: {
-            id: user._id,
-            firstName: user.firstName,
-            lastName: user.lastName,
-            avatar: user.avatar,
-            role: user.role,
-        },
         accessToken,
         refreshToken,
     };
@@ -427,13 +420,6 @@ exports.refresh = async (refreshToken) => {
     const accessToken = token.generateAccessToken(user._id,user.role,session._id);
 
     return {
-        user: {
-            id: user._id,
-            firstName: user.firstName,
-            lastName: user.lastName,
-            avatar: user.avatar,
-            role: user.role,
-        },
         accessToken,
         refreshToken: newRefreshToken,
     };

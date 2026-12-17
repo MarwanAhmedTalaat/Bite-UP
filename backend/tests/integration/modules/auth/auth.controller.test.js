@@ -148,11 +148,12 @@ describe("Auth Controller", () => {
             expect(res.json).toHaveBeenCalledWith({
                 success: true,
                 data: {
-                    user: loginResult.user,
                     accessToken: "access-token",
                     csrfToken: "csrf-token",
                 },
             });
+            expect(res.json.mock.calls[0][0].data).not.toHaveProperty("user");
+            expect(res.json.mock.calls[0][0].data).not.toHaveProperty("role");
         });
 
         it("should return refresh token in JSON for a mobile client", async () => {
@@ -174,8 +175,13 @@ describe("Auth Controller", () => {
 
             expect(res.json).toHaveBeenCalledWith({
                 success: true,
-                data: loginResult,
+                data: {
+                    accessToken: "access-token",
+                    refreshToken: "refresh-token",
+                },
             });
+            expect(res.json.mock.calls[0][0].data).not.toHaveProperty("user");
+            expect(res.json.mock.calls[0][0].data).not.toHaveProperty("role");
         });
 
         it("should use Unknown device when user-agent is missing", async () => {
@@ -234,11 +240,11 @@ describe("Auth Controller", () => {
             expect(res.json).toHaveBeenCalledWith({
                 success: true,
                 data: {
-                    user: { id: "user-123", role: "customer" },
                     accessToken: "access-token",
                     csrfToken: "csrf-token",
                 },
             });
+            expect(res.json.mock.calls[0][0].data).not.toHaveProperty("user");
         });
 
         it("should pass Google authentication errors to the error handler", async () => {
@@ -274,11 +280,11 @@ describe("Auth Controller", () => {
             expect(res.json).toHaveBeenCalledWith({
                 success: true,
                 data: {
-                    user: refreshResult.user,
                     accessToken: "access-token",
                     csrfToken: "csrf-token",
                 },
             });
+            expect(res.json.mock.calls[0][0].data).not.toHaveProperty("user");
         });
 
         it("should read and return the mobile refresh token", async () => {
@@ -294,8 +300,12 @@ describe("Auth Controller", () => {
             expect(res.cookie).not.toHaveBeenCalled();
             expect(res.json).toHaveBeenCalledWith({
                 success: true,
-                data: refreshResult,
+                data: {
+                    accessToken: "access-token",
+                    refreshToken: "rotated-refresh-token",
+                },
             });
+            expect(res.json.mock.calls[0][0].data).not.toHaveProperty("user");
         });
 
         it("should pass refresh errors to the error handler", async () => {
