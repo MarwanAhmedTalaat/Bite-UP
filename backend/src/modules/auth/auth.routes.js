@@ -3,21 +3,25 @@ const authController = require("./auth.controller");
 const validate = require("../../core/middleware/Validation");
 const authValidation = require("./auth.validation");
 const csrfProtection = require("../../core/middleware/csrfProtection");
-const { ownerActivationLimiter } = require("../../core/middleware/rateLimit");
+const {
+    authLimiter,
+    passwordResetLimiter,
+    ownerActivationLimiter,
+} = require("../../core/middleware/rateLimit");
 
 const router = express.Router();
 
 router
     .route("/register")
-    .post(validate(authValidation.registerSchema), authController.register);
+    .post(authLimiter, validate(authValidation.registerSchema), authController.register);
 
 router
     .route("/login")
-    .post(validate(authValidation.loginSchema), authController.login);
+    .post(authLimiter, validate(authValidation.loginSchema), authController.login);
 
 router
     .route("/google")
-    .post(validate(authValidation.googleAuthSchema), authController.googleLogin);
+    .post(authLimiter, validate(authValidation.googleAuthSchema), authController.googleLogin);
 
 router
     .route("/refresh")
@@ -25,15 +29,15 @@ router
 
 router
     .route("/forgot-password")
-    .post(validate(authValidation.forgotPasswordSchema),authController.forgotPassword);
+    .post(passwordResetLimiter, validate(authValidation.forgotPasswordSchema), authController.forgotPassword);
 
 router
     .route("/verify-reset-otp")
-    .post(validate(authValidation.verifyResetOtpSchema),authController.verifyResetOtp);
+    .post(passwordResetLimiter, validate(authValidation.verifyResetOtpSchema), authController.verifyResetOtp);
 
 router
     .route("/reset-password")
-    .post(validate(authValidation.resetPasswordSchema),authController.resetPassword);
+    .post(passwordResetLimiter, validate(authValidation.resetPasswordSchema), authController.resetPassword);
 
 router
     .route("/owner-activation/activate")
