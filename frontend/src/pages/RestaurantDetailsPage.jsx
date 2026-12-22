@@ -1,100 +1,140 @@
-import { useParams, Link } from 'react-router-dom'
-import { useState } from 'react'
+import { useParams, Link, useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
 import Navbar from '../components/layout/Navbar'
 import Footer from '../components/layout/Footer'
+import {
+  getRestaurants,
+  getRestaurantMenuItems,
+  getRestaurantMenuCategories,
+  createCart,
+  addCartItem,
+  removeCartItem,
+  getCart,
+  checkoutCart,
+  createOrder,
+} from '../services/restaurantService'
 import './RestaurantDetailsPage.css'
 
 function RestaurantDetailsPage() {
-  const { restaurantSlug } = useParams()
-const [cart, setCart] = useState([])
+  const navigate = useNavigate()
+const { restaurantSlug } = useParams()
+const [restaurant, setRestaurant] = useState(null)
+const [categories, setCategories] = useState([])
+const [menuItems, setMenuItems] = useState([])
+const [cart, setCart] = useState(null)
+const [activeCategory, setActiveCategory] = useState('')
+const [loading, setLoading] = useState(true)
+const [error, setError] = useState('')
+const [checkoutLoading, setCheckoutLoading] = useState(false)
+const [successMessage, setSuccessMessage] = useState('')
 
-const foodItems = [
-  {
-    id: 1,
-    name: 'Chicken Shawarma',
-    price: 85,
-  },
-  {
-    id: 2,
-    name: 'Beef Shawarma',
-    price: 100,
-  },
-  {
-    id: 3,
-    name: 'Mixed Shawarma',
-    price: 110,
-  },
-]
-const categories = [
-  'Shawarma Sandwiches',
-  'Fattah & Rice Platters',
-  'Side Bites & Garlic Dip',
-  'Beverages & Pickles',
-]
+useEffect(() => {
+  async function loadRestaurant() {
+    try {
+      setLoading(true)
 
-const [activeCategory, setActiveCategory] = useState(
-  'Shawarma Sandwiches'
-)
-const menuItems = {
-  'Shawarma Sandwiches': foodItems,
-
-  'Fattah & Rice Platters': [
-    { id: 4, name: 'Chicken Fattah', price: 130 },
-    { id: 5, name: 'Beef Fattah', price: 150 },
-  ],
-
-  'Side Bites & Garlic Dip': [
-    { id: 6, name: 'French Fries', price: 35 },
-    { id: 7, name: 'Garlic Dip', price: 20 },
-  ],
-
-  'Beverages & Pickles': [
-    { id: 8, name: 'Fresh Juice', price: 45 },
-    { id: 9, name: 'Pickles', price: 15 },
-  ],
-}
-function addToCart(item) {
-  setCart(prevCart => {
-    const existingItem = prevCart.find(
-      cartItem => cartItem.id === item.id
-    )
-
-    if (existingItem) {
-      return prevCart.map(cartItem =>
-        cartItem.id === item.id
-          ? { ...cartItem, quantity: cartItem.quantity + 1 }
-          : cartItem
+      const restaurants = await getRestaurants()
+console.log('Restaurants loaded:', restaurants)
+      const selected = restaurants.find(item =>
+        item.name.toLowerCase().replace(/\s+/g, '-') === restaurantSlug
       )
+
+      if (!selected) {
+        throw new Error('Restaurant not found')
+      }
+
+      setRestaurant(selected)
+
+      const [categoriesData, itemsData] = await Promise.all([
+        getRestaurantMenuCategories(selected._id),
+        getRestaurantMenuItems(selected._id),
+      ])
+
+      setCategories(categoriesData)
+      setMenuItems(itemsData)
+
+      if (categoriesData.length > 0) {
+        setActiveCategory(categoriesData[0]._id)
+      }
+    } catch (err) {
+      setError(err.message || 'Failed to load restaurant')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  loadRestaurant()
+}, [restaurantSlug])
+
+const restaurantName = restaurant?.name || ''
+
+const filteredItems = menuItems.filter(
+  item => item.categoryId === activeCategory
+)
+
+async function addToCart(item) {
+  try {
+    let updatedCart = cart
+
+    if (!updatedCart || updatedCart.status !== 'active') {
+      updatedCart = await createCart(restaurant._id)
     }
 
-    return [...prevCart, { ...item, quantity: 1 }]
-  })
+    const responseCart = await addCartItem(
+      restaurant._id,
+      item._id,
+      1
+    )
+
+    setCart(responseCart)
+  } catch (err) {
+    setError(err.message || 'Could not add item to cart')
+  }
 }
+async function removeFromCart(itemId) {
+  try {
+    await removeCartItem(restaurant._id, itemId)
 
-function removeFromCart(itemId) {
-  setCart(prevCart =>
-    prevCart.filter(item => item.id !== itemId)
-  )
+    const updatedCart = await getCart(restaurant._id)
+    setCart(updatedCart)
+  } catch (err) {
+    setError(err.message || 'Could not remove item')
+  }
 }
+async function handleCheckout() {
+  try {
+    setCheckoutLoading(true)
+    setError('')
+    setSuccessMessage('')
 
-const subtotal = cart.reduce(
-  (total, item) => total + item.price * item.quantity,
-  0
-)
+    await checkoutCart(restaurant._id)
 
-const deliveryFee = cart.length > 0 ? 15 : 0
-const total = subtotal + deliveryFee
-  const restaurantName = restaurantSlug
-    .split('-')
-    .map(word => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(' ')
+    const order = await createOrder(restaurant._id)
 
+    setCart(null)
+    setSuccessMessage(
+      `Order placed successfully! Order ID: ${order._id}`
+    )
+  } catch (err) {
+    setError(err.message || 'Checkout failed')
+  } finally {
+    setCheckoutLoading(false)
+  }
+}
   return (
     <div className="restaurant-details-page">
       <Navbar />
 
       <main>
         <div className="container">
+
+          {loading && <p>Loading restaurant menu...</p>}
+
+{error && (
+  <p style={{ color: 'red', padding: '10px' }}>
+    {error}
+  </p>
+)}
 
           {/* Breadcrumb */}
           <div className="details-breadcrumb">
@@ -160,22 +200,20 @@ const total = subtotal + deliveryFee
 
   <div className="menu-categories">
 
-    {categories.map(category => (
+ {categories.map(category => (
   <button
-    key={category}
+    key={category._id}
     className={`menu-category ${
-      activeCategory === category ? 'active' : ''
+      activeCategory === category._id ? 'active' : ''
     }`}
-    onClick={() => setActiveCategory(category)}
+    onClick={() => setActiveCategory(category._id)}
   >
-    {category}
+    {category.name}
   </button>
 ))}
 
   </div>
-
 </section>
-
 {/* Food Items */}
 <div className="menu-layout">
 <section className="food-items-section">
@@ -183,7 +221,9 @@ const total = subtotal + deliveryFee
   <div className="food-items-heading">
     <div>
       <span>FRESHLY PREPARED</span>
-      <h2>{activeCategory}</h2>
+      <h2>
+  {categories.find(category => category._id === activeCategory)?.name || 'Menu'}
+</h2>
     </div>
 
     <p>Choose your favorite meal</p>
@@ -191,33 +231,17 @@ const total = subtotal + deliveryFee
 
   <div className="food-items-grid">
 
-  {menuItems[activeCategory].map(item => (
-    <div className="food-card" key={item.id}>
+  {filteredItems.map(item => (
+  <div className="food-item" key={item._id}>
+    <h5>{item.name}</h5>
+    <p>{item.description}</p>
+    <span>EGP {item.price}</span>
 
-      <div className="food-image">
-        {item.id === 1 ? '🌯' : item.id === 2 ? '🥙' : '🌮'}
-      </div>
-
-      <div className="food-info">
-        <span className="food-tag">POPULAR</span>
-
-        <h3>{item.name}</h3>
-
-        <p>
-          Freshly prepared and served with delicious sauce.
-        </p>
-
-        <div className="food-card-bottom">
-          <strong>EGP {item.price}</strong>
-
-          <button onClick={() => addToCart(item)}>
-            + Add
-          </button>
-        </div>
-      </div>
-
-    </div>
-  ))}
+    <button onClick={() => addToCart(item)}>
+      + Add
+    </button>
+  </div>
+))}
 
 </div>
 
@@ -232,11 +256,25 @@ const total = subtotal + deliveryFee
     </div>
 
     <span className="cart-count">
-      {cart.reduce((sum, item) => sum + item.quantity, 0)} Items
+      {cart?.totals?.quantity || 0} Items
     </span>
   </div>
 
-  {cart.length === 0 ? (
+<button
+  type="button"
+  className="checkout-button"
+  onClick={() =>
+    navigate('/cart', {
+      state: {
+        restaurantId: restaurant._id,
+      },
+    })
+  }
+>
+  View Cart ({cart?.totals?.quantity || 0})
+</button>
+
+  {!cart?.items?.length ? (
 
     <div className="empty-cart">
       <span>🛒</span>
@@ -248,23 +286,24 @@ const total = subtotal + deliveryFee
 
     <div className="cart-items">
 
-      {cart.map(item => (
-        <div className="cart-item" key={item.id}>
+      {cart.items.map(item => (
+        <div className="cart-item" key={item.itemId}>
 
           <div className="cart-item-info">
             <h4>{item.name}</h4>
             <p>
-              {item.quantity} × EGP {item.price}
+              {item.quantity} × EGP {(item.unitFinalPriceCents / 100).toFixed(2)}
             </p>
           </div>
 
           <div className="cart-item-actions">
             <strong>
-              EGP {item.price * item.quantity}
+              EGP {(item.lineFinalPriceCents / 100).toFixed(2)}
             </strong>
 
             <button
-              onClick={() => removeFromCart(item.id)}
+              onClick={() => removeFromCart(item.itemId)}
+              disabled={cart.status !== 'active'}
             >
               Remove
             </button>
@@ -281,31 +320,44 @@ const total = subtotal + deliveryFee
 
     <div>
       <span>Subtotal</span>
-      <strong>EGP {subtotal}</strong>
+      <strong>
+        EGP {((cart?.totals?.subtotalCents || 0) / 100).toFixed(2)}
+      </strong>
     </div>
 
     <div>
-      <span>Delivery Fee</span>
-      <strong>EGP {deliveryFee}</strong>
+      <span>Discount</span>
+      <strong>
+        EGP {((cart?.totals?.discountCents || 0) / 100).toFixed(2)}
+      </strong>
     </div>
 
     <div className="cart-total">
       <span>Total</span>
-      <strong>EGP {total}</strong>
+      <strong>
+        EGP {((cart?.totals?.totalCents || 0) / 100).toFixed(2)}
+      </strong>
     </div>
 
   </div>
 
   <button
-    className="checkout-button"
-    disabled={cart.length === 0}
-  >
-    Proceed to Checkout
-  </button>
+  className="checkout-button"
+  onClick={handleCheckout}
+  disabled={
+    !cart?.items?.length ||
+    cart.status !== 'active' ||
+    checkoutLoading
+  }
+>
+  {checkoutLoading ? 'Processing...' : 'Proceed to Checkout'}
+</button>
 
-  <p className="cart-note">
-    Delivery fees are estimated.
-  </p>
+{error && <p className="error-message">{error}</p>}
+
+{successMessage && (
+  <p className="success-message">{successMessage}</p>
+)}
 
 </section>
 </div>

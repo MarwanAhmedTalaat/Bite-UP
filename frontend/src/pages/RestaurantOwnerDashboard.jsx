@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
+import { logout } from '../services/authService'
 import {
   getMyRestaurants,
   getRestaurantOrders,
@@ -19,7 +20,8 @@ updateRestaurantAvailability,
 import './RestaurantOwnerDashboard.css'
 
 function RestaurantOwnerDashboard() {
- const [restaurants, setRestaurants] = useState([])
+const navigate = useNavigate()
+const [restaurants, setRestaurants] = useState([])
 const [selectedRestaurant, setSelectedRestaurant] = useState(null)
 const [loading, setLoading] = useState(true)
 const [error, setError] = useState('')
@@ -425,6 +427,18 @@ async function handleToggleRestaurantAvailability() {
   }
 }
 
+const activeOrdersCount = orders.filter(
+  (order) => !['completed', 'rejected', 'cancelled'].includes(order.status)
+).length
+
+async function handleLogout() {
+  try {
+    await logout()
+  } finally {
+    navigate('/signin', { replace: true })
+  }
+}
+
   return (
     <div className="owner-dashboard">
 
@@ -435,10 +449,10 @@ async function handleToggleRestaurantAvailability() {
           <a href="#orders">Active Orders</a>
           <a href="#menu">Menu Items</a>
           <a href="#profile">Restaurant Profile</a>
-          <a href="#support">Support</a>
+          
         </nav>
 
-        <button className="logout-btn">Log Out</button>
+        <button className="logout-btn" onClick={handleLogout}>Log Out</button>
       </aside>
 
       <main className="dashboard-content">
@@ -465,9 +479,11 @@ async function handleToggleRestaurantAvailability() {
     </div>
 
     <div className="header-status">
-      <span className="sync-status">● Sync Active • Demo Mode</span>
-      <span>Orders: Online</span>
-    </div>
+  <span className="sync-status">● Live Dashboard</span>
+  <span>
+    {ordersLoading ? 'Syncing Orders...' : 'Orders Synced'}
+  </span>
+</div>
 
     <div className="header-owner">
       <span className="notification-icon">♧</span>
@@ -494,10 +510,12 @@ async function handleToggleRestaurantAvailability() {
     </div>
   </div>
 
-  <div className="kitchen-status">
-    <span className="status-dot"></span>
-    Kitchen Open for Orders
-  </div>
+ <div className="kitchen-status">
+  <span className="status-dot"></span>
+  {selectedRestaurant?.isOpen
+    ? 'Kitchen Open for Orders'
+    : 'Kitchen Closed'}
+</div>
 
 </section>
  {/* Active Orders */}
@@ -510,7 +528,9 @@ async function handleToggleRestaurantAvailability() {
       <p>Manage and update incoming orders</p>
     </div>
 
-    <span className="orders-count">2 Active</span>
+    <span className="orders-count">
+  {activeOrdersCount} Active
+         </span>
   </div>
 
   <div className="orders-list">
@@ -606,8 +626,7 @@ async function handleToggleRestaurantAvailability() {
 </section>
 
 {/* Menu Items */}
-<section className="menu-section" id="menu">
-   {selectedRestaurant && (
+ {selectedRestaurant && (
   <section className="profile-section" id="profile">
   <div className="profile-heading">
     <div>
@@ -723,6 +742,8 @@ async function handleToggleRestaurantAvailability() {
   </div>
 </section>
 )}
+<section className="menu-section" id="menu">
+  
   <div className="section-heading">
 
     <div>

@@ -6,6 +6,7 @@ import logo from '../assets/logo.jpg'
 import { login } from '../services/authService'
 import { apiRequest } from '../services/api'
 import './SignInPage.css'
+import { Link } from 'react-router-dom'
 
 function SignInPage() {
   const navigate = useNavigate()
@@ -138,7 +139,7 @@ function SignInPage() {
                 Remember this device
               </label>
 
-              <a href="#forgot">Forgot Password?</a>
+              <Link to="/forgot-password">Forgot Password?</Link>
             </div>
 
             <button
