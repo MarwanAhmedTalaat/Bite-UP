@@ -6,6 +6,7 @@ import SignUpPage from './pages/SignUpPage'
 import CustomerProfilePage from './pages/CustomerProfilePage'
 import RestaurantDetailsPage from './pages/RestaurantDetailsPage'
 import RestaurantOwnerDashboard from './pages/RestaurantOwnerDashboard'
+import AdminDashboard from './pages/AdminDashboard'
 
 function App() {
   return (
@@ -31,6 +32,7 @@ function App() {
              element={<RestaurantOwnerDashboard />}
 
         />
+        <Route path="/admin/dashboard" element={<AdminDashboard />} />
 
       </Routes>
     </BrowserRouter>
