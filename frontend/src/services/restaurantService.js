@@ -41,27 +41,29 @@ export async function updateOrderStatus(restaurantId, orderId, status) {
   return response.data.order
 }
 // Get restaurant menu items for management
-export async function getRestaurantMenuItems(restaurantId) {
-  const response = await apiRequest(
-    `/restaurants/${restaurantId}/menu/management/items`,
-    {
-      method: 'GET',
-    }
-  )
-
-  return response.data.items
-}
-
-// Get restaurant menu categories
+// Get public restaurant menu items
+// Public menu categories
 export async function getRestaurantMenuCategories(restaurantId) {
   const response = await apiRequest(
-    `/restaurants/${restaurantId}/menu/management/categories`,
+    `/restaurants/${restaurantId}/menu/categories`,
     {
       method: 'GET',
     }
   )
 
   return response.data.categories
+}
+
+// Public menu items
+export async function getRestaurantMenuItems(restaurantId) {
+  const response = await apiRequest(
+    `/restaurants/${restaurantId}/menu/items`,
+    {
+      method: 'GET',
+    }
+  )
+
+  return response.data.items
 }
 // Create a new restaurant menu item
 export async function createRestaurantMenuItem(restaurantId, itemData) {
@@ -180,4 +182,93 @@ export async function updateRestaurantAvailability(restaurantId, isOpen) {
   )
 
   return response.data.restaurant
+}
+
+// Create a cart or get the existing active cart
+export async function createCart(restaurantId) {
+  const response = await apiRequest(
+    `/restaurants/${restaurantId}/cart`,
+    {
+      method: 'POST',
+      body: JSON.stringify({}),
+    }
+  )
+
+  return response.data.cart
+}
+
+// Get customer's latest cart
+export async function getCart(restaurantId) {
+  const response = await apiRequest(
+    `/restaurants/${restaurantId}/cart`,
+    {
+      method: 'GET',
+    }
+  )
+
+  return response.data.cart
+}
+
+// Update cart item quantity
+export async function updateCartItemQuantity(
+  restaurantId,
+  itemId,
+  quantity
+) {
+  const response = await apiRequest(
+    `/restaurants/${restaurantId}/cart/items/${itemId}`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify({ quantity }),
+    }
+  )
+
+  return response.data.cart
+}
+
+// Remove cart item
+export async function removeCartItem(restaurantId, itemId) {
+  await apiRequest(
+    `/restaurants/${restaurantId}/cart/items/${itemId}`,
+    {
+      method: 'DELETE',
+    }
+  )
+}
+
+// Lock cart before checkout
+export async function checkoutCart(restaurantId) {
+  const response = await apiRequest(
+    `/restaurants/${restaurantId}/cart/checkout`,
+    {
+      method: 'POST',
+    }
+  )
+
+  return response.data.summary
+}
+
+// Create order from locked cart
+export async function createOrder(restaurantId) {
+  const response = await apiRequest(
+    `/restaurants/${restaurantId}/orders`,
+    {
+      method: 'POST',
+      body: JSON.stringify({}),
+    }
+  )
+
+  return response.data.order
+}
+// Add item to cart
+export async function addCartItem(restaurantId, itemId, quantity = 1) {
+  const response = await apiRequest(
+    `/restaurants/${restaurantId}/cart/items`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ itemId, quantity }),
+    }
+  )
+
+  return response.data.cart
 }
