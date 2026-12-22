@@ -1,0 +1,121 @@
+/* Main Page */
+.restaurants-section {
+  padding: 80px 0;
+  background-color: #FFF0F6;
+}
+
+/* Section Heading */
+.restaurants-heading {
+  text-align: center;
+  margin-bottom: 45px;
+}
+
+.restaurants-heading span {
+  display: inline-block;
+  color: #D63384;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  margin-bottom: 12px;
+}
+
+.restaurants-heading h2 {
+  font-size: 36px;
+  font-weight: 800;
+  color: #29212A;
+  margin-bottom: 12px;
+}
+
+.restaurants-heading p {
+  font-size: 16px;
+  color: #777;
+}
+
+/* Restaurant Card */
+.restaurant-card {
+  height: 100%;
+  background-color: #FFFFFF;
+  border: 1px solid #F8D7E8;
+  border-radius: 16px;
+  overflow: hidden;
+  transition: all 0.3s ease;
+  box-shadow: 0 4px 12px rgba(214, 51, 132, 0.06);
+}
+
+.restaurant-card:hover {
+  transform: translateY(-7px);
+  box-shadow: 0 12px 25px rgba(214, 51, 132, 0.15);
+}
+
+/* Restaurant Image */
+.restaurant-image {
+  height: 190px;
+  background: linear-gradient(135deg, #FCE4EF, #FFF0F6);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.restaurant-image span {
+  font-size: 65px;
+}
+
+/* Restaurant Information */
+.restaurant-info {
+  padding: 22px;
+}
+
+.restaurant-category {
+  display: inline-block;
+  color: #bd5e78;
+  background-color: #FCE4EF;
+  padding: 6px 12px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 700;
+  margin-bottom: 12px;
+}
+
+.restaurant-info h5 {
+  font-size: 19px;
+  font-weight: 700;
+  color: #29212A;
+  margin-bottom: 10px;
+}
+
+.restaurant-info p {
+  font-size: 14px;
+  color: #777;
+  line-height: 1.6;
+  min-height: 67px;
+  margin-bottom: 18px;
+}
+
+/* View Restaurant Button */
+.restaurant-button {
+  width: 100%;
+  padding: 11px;
+  background-color: #bd5e78;
+  color: #FFFFFF;
+  border: none;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.3s ease;
+}
+
+.restaurant-button:hover {
+  background-color: #B8466A;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+  .restaurants-section {
+    padding: 55px 0;
+  }
+
+  .restaurants-heading h2 {
+    font-size: 28px;
+  }
+}

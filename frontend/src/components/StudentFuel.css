@@ -1,0 +1,91 @@
+.student-fuel-section {
+  padding: 55px 0;
+  background-color: #FFF0F6;
+}
+
+.student-fuel-content {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 40px;
+  padding: 45px 55px;
+  background: linear-gradient(120deg, #FCE4EF, #FFF0F6);
+  border: 1px solid #F8D7E8;
+  border-radius: 20px;
+}
+
+.student-fuel-text {
+  max-width: 650px;
+}
+
+.student-fuel-badge {
+  display: inline-block;
+  color: #D63384;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 3px;
+  margin-bottom: 18px;
+}
+
+.student-fuel-content h2 {
+  font-size: 32px;
+  font-weight: 800;
+  line-height: 1.3;
+  color: #29212A;
+  margin-bottom: 15px;
+}
+
+.student-fuel-content p {
+  font-size: 16px;
+  line-height: 1.7;
+  color: #777;
+  margin: 0;
+  max-width: 550px;
+}
+
+.student-fuel-button {
+  display: inline-block;
+  flex-shrink: 0;
+  background-color: #B8466A;
+  color: white;
+  text-decoration: none;
+  padding: 15px 28px;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 700;
+  transition: 0.3s ease;
+}
+
+.student-fuel-button:hover {
+  background-color: #B8256D;
+  color: white;
+  transform: translateY(-3px);
+  box-shadow: 0 6px 18px rgba(214, 51, 132, 0.2);
+}
+
+/* Responsive Design */
+@media (max-width: 768px) {
+  .student-fuel-section {
+    padding: 40px 15px;
+  }
+
+  .student-fuel-content {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 30px 25px;
+    gap: 25px;
+  }
+
+  .student-fuel-content h2 {
+    font-size: 26px;
+  }
+
+  .student-fuel-content p {
+    font-size: 15px;
+  }
+
+  .student-fuel-button {
+    width: 100%;
+    text-align: center;
+  }
+}
