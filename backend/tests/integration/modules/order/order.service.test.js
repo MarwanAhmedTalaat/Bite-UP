@@ -334,9 +334,55 @@ describe("Order Service", () => {
             expect(result.orders[0].totals.totalCents).toBe(3398);
         });
 
+        it("should list a customer's orders across all restaurants without a restaurant filter", async () => {
+            for (const scope of [undefined, null]) {
+                jest.clearAllMocks();
+                orderRepo.listOrders.mockResolvedValue([makeOrder()]);
+                orderRepo.countOrders.mockResolvedValue(1);
+
+                const result = await service.listMyOrders(scope, customer, {
+                    status: "pending",
+                    page: 1,
+                    limit: 10,
+                });
+
+                expect(orderRepo.listOrders).toHaveBeenCalledWith(
+                    { customerId, status: "pending" },
+                    { skip: 0, limit: 10 }
+                );
+                expect(orderRepo.countOrders).toHaveBeenCalledWith({
+                    customerId,
+                    status: "pending",
+                });
+                expect(result.pagination).toEqual({ page: 1, limit: 10, total: 1 });
+                expect(result.orders[0].totals.totalCents).toBe(3398);
+            }
+        });
+
+        it("should reject an invalid restaurant scope without querying orders", async () => {
+            await expect(
+                service.listMyOrders("bad-id", customer, {})
+            ).rejects.toMatchObject({
+                status: 400,
+                message: "Invalid restaurant id",
+            });
+            await expect(
+                service.getMyOrder("bad-id", customer, orderId.toString())
+            ).rejects.toMatchObject({
+                status: 400,
+                message: "Invalid restaurant id",
+            });
+            expect(orderRepo.listOrders).not.toHaveBeenCalled();
+            expect(orderRepo.getOrder).not.toHaveBeenCalled();
+        });
+
         it("should reject invalid list filters and order ids", async () => {
             await expect(
                 service.listMyOrders(restaurantId.toString(), customer, { status: "shipped" })
+            ).rejects.toMatchObject({ status: 400, message: "Invalid order filters" });
+
+            await expect(
+                service.listMyOrders(undefined, customer, { customerId: "someone-else" })
             ).rejects.toMatchObject({ status: 400, message: "Invalid order filters" });
 
             await expect(
@@ -372,6 +418,20 @@ describe("Order Service", () => {
             });
         });
 
+        it("should fetch a customer order across restaurants when no scope is given", async () => {
+            const order = await service.getMyOrder(
+                null,
+                customer,
+                orderId.toString()
+            );
+
+            expect(orderRepo.getOrder).toHaveBeenCalledWith({
+                _id: orderId.toString(),
+                customerId,
+            });
+            expect(order._id).toEqual(orderId);
+        });
+
         it("should expose a deterministic qr code without customer data", async () => {
             const created = await service.createOrder(
                 restaurantId.toString(),
@@ -399,6 +459,36 @@ describe("Order Service", () => {
                 orderId.toString()
             );
 
+            expect(orderRepo.getOrder).toHaveBeenCalledWith({
+                _id: orderId.toString(),
+                restaurantId: restaurantId.toString(),
+                customerId,
+            });
+            expect(orderRepo.updateOrder).toHaveBeenCalledWith(
+                {
+                    _id: orderId.toString(),
+                    restaurantId: restaurantId.toString(),
+                    customerId,
+                    status: "pending",
+                },
+                expect.objectContaining({
+                    $set: expect.objectContaining({ status: "cancelled" }),
+                })
+            );
+            expect(order.status).toBe("cancelled");
+        });
+
+        it("should cancel a pending order across restaurants with an atomic ownership filter", async () => {
+            const order = await service.cancelMyOrder(
+                undefined,
+                customer,
+                orderId.toString()
+            );
+
+            expect(orderRepo.getOrder).toHaveBeenCalledWith({
+                _id: orderId.toString(),
+                customerId,
+            });
             expect(orderRepo.updateOrder).toHaveBeenCalledWith(
                 { _id: orderId.toString(), customerId, status: "pending" },
                 expect.objectContaining({
@@ -406,6 +496,26 @@ describe("Order Service", () => {
                 })
             );
             expect(order.status).toBe("cancelled");
+        });
+
+        it("should reject an invalid restaurant scope on cancel without querying orders", async () => {
+            await expect(
+                service.cancelMyOrder("bad-id", customer, orderId.toString())
+            ).rejects.toMatchObject({
+                status: 400,
+                message: "Invalid restaurant id",
+            });
+            expect(orderRepo.getOrder).not.toHaveBeenCalled();
+            expect(orderRepo.updateOrder).not.toHaveBeenCalled();
+        });
+
+        it("should reject cross-restaurant cancellation after the order moved on", async () => {
+            orderRepo.getOrder.mockResolvedValueOnce(makeOrder({ status: "accepted" }));
+
+            await expect(
+                service.cancelMyOrder(null, customer, orderId.toString())
+            ).rejects.toMatchObject({ status: 409, message: "Order cannot be cancelled" });
+            expect(orderRepo.updateOrder).not.toHaveBeenCalled();
         });
 
         it("should reject cancellation after the order moved on", async () => {
@@ -435,6 +545,11 @@ describe("Order Service", () => {
 
             await expect(
                 service.cancelMyOrder(restaurantId.toString(), customer, orderId.toString())
+            ).rejects.toMatchObject({ status: 404, message: "Order not found" });
+
+            orderRepo.getOrder.mockResolvedValueOnce(null);
+            await expect(
+                service.cancelMyOrder(null, customer, orderId.toString())
             ).rejects.toMatchObject({ status: 404, message: "Order not found" });
         });
     });

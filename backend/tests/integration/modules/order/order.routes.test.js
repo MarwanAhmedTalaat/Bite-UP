@@ -63,6 +63,8 @@ describe("Order Routes", () => {
     const myOrderUrl = `${mineUrl}/${orderId}`;
     const staffOrderUrl = `${ordersUrl}/${orderId}`;
     const statusUrl = `${staffOrderUrl}/status`;
+    const customerMineUrl = "/api/orders/mine";
+    const customerCancelUrl = `${customerMineUrl}/${orderId}/cancel`;
 
     const order = {
         _id: orderId,
@@ -138,6 +140,8 @@ describe("Order Routes", () => {
                 ["get", ordersUrl, undefined],
                 ["get", staffOrderUrl, undefined],
                 ["patch", statusUrl, { status: "accepted" }],
+                ["get", customerMineUrl, undefined],
+                ["patch", customerCancelUrl, undefined],
             ]) {
                 const prepared = request(app)[method](url);
                 const response =
@@ -216,6 +220,58 @@ describe("Order Routes", () => {
             );
             const refused = await call(customer, "patch", `${myOrderUrl}/cancel`);
             expect(refused.status).toBe(409);
+        });
+
+        it("should list the caller's orders across all restaurants", async () => {
+            const response = await call(
+                customer,
+                "get",
+                `${customerMineUrl}?status=pending&page=2&limit=5`
+            );
+
+            expect(response.status).toBe(200);
+            expect(response.body).toEqual({
+                success: true,
+                results: 1,
+                data: {
+                    orders: [order],
+                    pagination: { page: 1, limit: 20, total: 1 },
+                },
+            });
+            expect(orderService.listMyOrders).toHaveBeenCalledWith(
+                undefined,
+                customer,
+                { status: "pending", page: "2", limit: "5" }
+            );
+        });
+
+        it("should cancel the caller's pending order across all restaurants", async () => {
+            const response = await call(customer, "patch", customerCancelUrl);
+
+            expect(response.status).toBe(200);
+            expect(response.body).toEqual({
+                success: true,
+                data: { order: { ...order, status: "cancelled" } },
+            });
+            expect(orderService.cancelMyOrder).toHaveBeenCalledWith(
+                undefined,
+                customer,
+                orderId
+            );
+        });
+
+        it("should map cross-restaurant cancellation conflicts and missing orders", async () => {
+            orderService.cancelMyOrder.mockRejectedValueOnce(
+                new AppError(409, "Order cannot be cancelled")
+            );
+            const conflict = await call(customer, "patch", customerCancelUrl);
+            expect(conflict.status).toBe(409);
+
+            orderService.cancelMyOrder.mockRejectedValueOnce(
+                new AppError(404, "Order not found")
+            );
+            const missing = await call(customer, "patch", customerCancelUrl);
+            expect(missing.status).toBe(404);
         });
 
         it("should reject customer access to restaurant management routes", async () => {

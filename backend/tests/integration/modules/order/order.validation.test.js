@@ -56,6 +56,8 @@ describe("Order Validation", () => {
 
         it("should reject unknown query fields", () => {
             expect(orderListQuerySchema.safeParse({ customerId: "abc" }).success).toBe(false);
+            expect(orderListQuerySchema.safeParse({ restaurantId: "abc" }).success).toBe(false);
+            expect(orderListQuerySchema.safeParse({ page: "1", foo: "bar" }).success).toBe(false);
         });
     });
 });

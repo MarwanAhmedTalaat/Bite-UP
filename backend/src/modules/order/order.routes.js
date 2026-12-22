@@ -8,6 +8,14 @@ const {
 const { updateOrderStatusSchema } = require("./order.validation");
 
 const router = express.Router({ mergeParams: true });
+const customerRouter = express.Router();
+
+customerRouter.get("/mine", authMiddleware.protect, controller.listMyOrders);
+customerRouter.patch(
+    "/mine/:orderId/cancel",
+    authMiddleware.protect,
+    controller.cancelMyOrder
+);
 
 router.post("/", authMiddleware.protect, controller.createOrder);
 router.get("/mine", authMiddleware.protect, controller.listMyOrders);
@@ -39,3 +47,4 @@ router.patch(
 );
 
 module.exports = router;
+module.exports.customerRouter = customerRouter;

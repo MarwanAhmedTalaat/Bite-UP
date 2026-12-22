@@ -32,6 +32,18 @@ const parseListQuery = query => {
     return parsed.data;
 };
 
+const buildCustomerScope = (restaurantId, user) => {
+    if (restaurantId === undefined || restaurantId === null) {
+        return { customerId: user._id };
+    }
+
+    if (!mongoose.Types.ObjectId.isValid(restaurantId)) {
+        throw new AppError(400, "Invalid restaurant id");
+    }
+
+    return { restaurantId, customerId: user._id };
+};
+
 const sumLines = (items, field) =>
     items.reduce((total, item) => total + item[field], 0);
 
@@ -175,16 +187,15 @@ exports.createOrder = async (restaurantId, user) => {
 };
 
 exports.listMyOrders = async (restaurantId, user, query) => {
-    return listOrders({ restaurantId, customerId: user._id }, query);
+    return listOrders(buildCustomerScope(restaurantId, user), query);
 };
 
 exports.getMyOrder = async (restaurantId, user, orderId) => {
     assertObjectId(orderId);
 
     const order = await loadOrder({
+        ...buildCustomerScope(restaurantId, user),
         _id: orderId,
-        restaurantId,
-        customerId: user._id,
     });
 
     return toOrderView(order);
@@ -193,18 +204,15 @@ exports.getMyOrder = async (restaurantId, user, orderId) => {
 exports.cancelMyOrder = async (restaurantId, user, orderId) => {
     assertObjectId(orderId);
 
-    const order = await loadOrder({
-        _id: orderId,
-        restaurantId,
-        customerId: user._id,
-    });
+    const scope = buildCustomerScope(restaurantId, user);
+    const order = await loadOrder({ ...scope, _id: orderId });
 
     if (order.status !== "pending") {
         throw new AppError(409, "Order cannot be cancelled");
     }
 
     const updated = await orderRepo.updateOrder(
-        { _id: orderId, customerId: user._id, status: order.status },
+        { ...scope, _id: orderId, status: "pending" },
         { $set: { status: "cancelled", statusUpdatedAt: new Date() } }
     );
     if (!updated) throw new AppError(409, "Order cannot be cancelled");
