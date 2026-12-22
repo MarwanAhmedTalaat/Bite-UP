@@ -5,6 +5,8 @@ const orderRepo = require("../../../../src/modules/order/order.repository");
 const cartRepo = require("../../../../src/modules/cart/cart.repository");
 const restaurantService = require("../../../../src/modules/restaurant/restaurant.service");
 const AppError = require("../../../../src/core/utils/AppError");
+const restaurantRepo = require("../../../../src/modules/restaurant/restaurant.repository");
+const { emitNotification } = require("../../../../src/modules/notification/notification.service");
 
 jest.mock("../../../../src/modules/order/order.repository", () => ({
     createOrder: jest.fn(),
@@ -20,6 +22,12 @@ jest.mock("../../../../src/modules/cart/cart.repository", () => ({
 jest.mock("../../../../src/modules/restaurant/restaurant.service", () => ({
     getPublicRestaurant: jest.fn(),
 }));
+jest.mock("../../../../src/modules/restaurant/restaurant.repository", () => ({
+    getRestaurantById: jest.fn(),
+}));
+jest.mock("../../../../src/modules/notification/notification.service", () => ({
+    emitNotification: jest.fn(),
+}));
 
 describe("Order Service", () => {
     const restaurantId = new mongoose.Types.ObjectId();
@@ -33,8 +41,9 @@ describe("Order Service", () => {
     const offerId = new mongoose.Types.ObjectId();
     const now = new Date("2026-05-01T12:00:00.000Z");
 
+    const ownerId = new mongoose.Types.ObjectId();
     const customer = { _id: customerId };
-    const restaurant = { _id: restaurantId, name: "Nubaria Grill" };
+    const restaurant = { _id: restaurantId, ownerId, name: "Nubaria Grill" };
 
     const makeCartLine = (overrides = {}) => ({
         itemId,
@@ -100,8 +109,10 @@ describe("Order Service", () => {
         jest.clearAllMocks();
         restaurantService.getPublicRestaurant.mockResolvedValue({
             _id: restaurantId,
+            ownerId,
             name: "Nubaria Grill",
         });
+        restaurantRepo.getRestaurantById.mockResolvedValue(restaurant);
         cartRepo.getCartForOwner.mockResolvedValue(makeCart());
         cartRepo.updateCart.mockImplementation(async (filter, update) =>
             makeCart({ ...update.$set })
@@ -594,6 +605,15 @@ describe("Order Service", () => {
                 })
             );
             expect(order.status).toBe("accepted");
+            expect(emitNotification).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    recipientUserId: customerId.toString(),
+                    type: "order_status_changed",
+                    message: "Your order is now accepted.",
+                    refType: "order",
+                    refId: orderId.toString(),
+                })
+            );
         });
 
         it("should reject invalid jumps and terminal mutations", async () => {

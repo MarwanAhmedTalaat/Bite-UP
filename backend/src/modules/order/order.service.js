@@ -3,6 +3,8 @@ const mongoose = require("mongoose");
 const orderRepo = require("./order.repository");
 const cartRepo = require("../cart/cart.repository");
 const restaurantService = require("../restaurant/restaurant.service");
+const restaurantRepo = require("../restaurant/restaurant.repository");
+const { emitNotification } = require("../notification/notification.service");
 const { toOrderView } = require("./order.view");
 const AppError = require("../../core/utils/AppError");
 const { orderListQuerySchema } = require("./order.validation");
@@ -217,6 +219,22 @@ exports.cancelMyOrder = async (restaurantId, user, orderId) => {
     );
     if (!updated) throw new AppError(409, "Order cannot be cancelled");
 
+    try {
+        const restaurant = await restaurantRepo.getRestaurantById(updated.restaurantId);
+        if (restaurant?.ownerId) {
+            emitNotification({
+                recipientUserId: restaurant.ownerId.toString(),
+                type: "order_status_changed",
+                title: "Order cancelled",
+                message: `Order ${updated._id.toString()} was cancelled by the customer.`,
+                refType: "order",
+                refId: updated._id.toString(),
+            });
+        }
+    } catch (error) {
+        console.error("Notification delivery failed", error.message);
+    }
+
     return toOrderView(updated);
 };
 
@@ -252,6 +270,15 @@ exports.updateOrderStatus = async (restaurant, orderId, status) => {
         { $set: { status, statusUpdatedAt: new Date() } }
     );
     if (!updated) throw new AppError(409, "Order status changed");
+
+    emitNotification({
+        recipientUserId: updated.customerId.toString(),
+        type: "order_status_changed",
+        title: "Order status updated",
+        message: `Your order is now ${status}.`,
+        refType: "order",
+        refId: updated._id.toString(),
+    });
 
     return toOrderView(updated);
 };

@@ -7,6 +7,7 @@ const reviewRepo = require("../review/review.repository");
 const { toOrderView } = require("../order/order.view");
 const { orderStatusValues } = require("../order/order.validation");
 const AppError = require("../../core/utils/AppError");
+const { emitNotification } = require("../notification/notification.service");
 const {
     adminOverviewQuerySchema,
     adminRestaurantsQuerySchema,
@@ -123,6 +124,43 @@ const buildRestaurantFilter = ({ status, approval }) => {
     if (status) filter.adminStatus = status;
     if (approval) filter.isPublic = approval === "approved";
     return filter;
+};
+
+const notifyRestaurantStatus = (restaurant, action, reason) => {
+    if (action === "approve") {
+        emitNotification({
+            recipientUserId: restaurant.ownerId.toString(),
+            type: "restaurant_approved",
+            title: "Restaurant approved",
+            message: `Your restaurant "${restaurant.name}" is approved and visible to customers.`,
+            refType: "restaurant",
+            refId: restaurant._id.toString(),
+        });
+        return;
+    }
+
+    if (action === "suspend") {
+        emitNotification({
+            recipientUserId: restaurant.ownerId.toString(),
+            type: "restaurant_suspended",
+            title: "Restaurant suspended",
+            message: reason
+                ? `Your restaurant "${restaurant.name}" was suspended. Reason: ${reason.trim()}`
+                : `Your restaurant "${restaurant.name}" was suspended.`,
+            refType: "restaurant",
+            refId: restaurant._id.toString(),
+        });
+        return;
+    }
+
+    emitNotification({
+        recipientUserId: restaurant.ownerId.toString(),
+        type: "restaurant_activated",
+        title: "Restaurant activated",
+        message: `Your restaurant "${restaurant.name}" is active again.`,
+        refType: "restaurant",
+        refId: restaurant._id.toString(),
+    });
 };
 
 const resolveStatusFailure = async (
@@ -289,6 +327,7 @@ exports.updateRestaurantStatus = async (restaurantId, adminId, data) => {
             );
         }
 
+        notifyRestaurantStatus(restaurant, action);
         return toRestaurantAdminView(restaurant);
     }
 
@@ -309,6 +348,7 @@ exports.updateRestaurantStatus = async (restaurantId, adminId, data) => {
             await resolveStatusFailure(restaurantId, "Restaurant is already suspended");
         }
 
+        notifyRestaurantStatus(restaurant, action, reason);
         return toRestaurantAdminView(restaurant);
     }
 
@@ -323,6 +363,7 @@ exports.updateRestaurantStatus = async (restaurantId, adminId, data) => {
         await resolveStatusFailure(restaurantId, "Restaurant is not suspended");
     }
 
+    notifyRestaurantStatus(restaurant, action);
     return toRestaurantAdminView(restaurant);
 };
 

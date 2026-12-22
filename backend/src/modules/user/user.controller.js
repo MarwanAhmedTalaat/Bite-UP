@@ -34,11 +34,11 @@ exports.getUser = catchAsync(async (req, res) => {
 });
 
 exports.getAllUsers = catchAsync(async (req, res) => {
-    const users = await userService.getAllUsers();
+    const { users, pagination } = await userService.getAllUsers(req.query);
     res.status(200).json({
         status: "success",
         results: users.length,
-        data: { users }
+        data: { users, pagination }
     });
 })
 

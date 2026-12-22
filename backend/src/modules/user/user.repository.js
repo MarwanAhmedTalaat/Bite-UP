@@ -6,8 +6,11 @@ const User = require("./user.model.js");
     return user
     }
 
-    exports.getAllUsers = async () => {
-    return User.find().lean()
+    exports.getAllUsers = async (filter = {}, { skip = 0, limit = null } = {}) => {
+    const query = User.find(filter).sort({ createdAt: -1 });
+    if (skip > 0) query.skip(skip);
+    if (limit) query.limit(limit);
+    return query.lean()
     }
 
     exports.getUser = async (id, select = null, session = null) => {

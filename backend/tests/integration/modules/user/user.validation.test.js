@@ -1,11 +1,51 @@
 
 const {
+    userListQuerySchema,
     updateMeSchema,
     updateUserSchema,
     avatarUploadSchema,
 } = require("../../../../src/modules/user/user.validation");
 
 describe("User Validation", () => {
+    describe("userListQuerySchema", () => {
+        it("should apply list defaults", () => {
+            const result = userListQuerySchema.safeParse({});
+
+            expect(result.success).toBe(true);
+            expect(result.data).toEqual({ page: 1, limit: 20 });
+        });
+
+        it("should parse role, account status and pagination filters", () => {
+            const result = userListQuerySchema.safeParse({
+                role: "owner",
+                accountStatus: "active",
+                page: "2",
+                limit: "10",
+            });
+
+            expect(result.success).toBe(true);
+            expect(result.data).toEqual({
+                role: "owner",
+                accountStatus: "active",
+                page: 2,
+                limit: 10,
+            });
+        });
+
+        it("should reject invalid and unknown filters", () => {
+            for (const query of [
+                { role: "superadmin" },
+                { accountStatus: "pending" },
+                { page: "0" },
+                { limit: "51" },
+                { search: "mona" },
+                { passwordHash: "hashed" },
+            ]) {
+                expect(userListQuerySchema.safeParse(query).success).toBe(false);
+            }
+        });
+    });
+
     describe("updateMeSchema", () => {
         it("should accept valid profile data", () => {
             const result = updateMeSchema.safeParse({

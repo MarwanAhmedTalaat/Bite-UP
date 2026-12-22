@@ -12,6 +12,7 @@ const userRepo = require("../../../../src/modules/user/user.repository");
 const restaurantRepo = require("../../../../src/modules/restaurant/restaurant.repository");
 const authService = require("../../../../src/modules/auth/auth.service");
 const storage = require("../../../../src/core/storage/privateStorage");
+const { emitNotification } = require("../../../../src/modules/notification/notification.service");
 
 jest.mock(
     "../../../../src/modules/restaurant-application/restaurantApplication.repository",
@@ -42,6 +43,9 @@ jest.mock("../../../../src/core/storage/privateStorage", () => ({
     headObject: jest.fn(),
     getObjectPrefix: jest.fn(),
     deleteObjects: jest.fn(),
+}));
+jest.mock("../../../../src/modules/notification/notification.service", () => ({
+    emitNotification: jest.fn(),
 }));
 
 describe("Restaurant Application Service", () => {
@@ -294,6 +298,14 @@ describe("Restaurant Application Service", () => {
         );
         expect(JSON.stringify(result)).not.toContain("private-activation-token");
         expect(mongoSession.endSession).toHaveBeenCalled();
+        expect(emitNotification).toHaveBeenCalledWith(
+            expect.objectContaining({
+                recipientUserId: result.restaurant.ownerId.toString(),
+                type: "application_approved",
+                refType: "restaurant_application",
+                refId: applicationId.toString(),
+            })
+        );
     });
 
     it("should upgrade the authenticated customer applicant without sending activation mail", async () => {
@@ -335,6 +347,12 @@ describe("Restaurant Application Service", () => {
         );
         expect(authService.provisionPendingOwner).not.toHaveBeenCalled();
         expect(authService.sendOwnerActivationEmail).not.toHaveBeenCalled();
+        expect(emitNotification).toHaveBeenCalledWith(
+            expect.objectContaining({
+                recipientUserId: applicantUserId.toString(),
+                type: "application_approved",
+            })
+        );
     });
 
     it("should reject an application only once and preserve the reason", async () => {
@@ -363,6 +381,31 @@ describe("Restaurant Application Service", () => {
                     rejectionReason: "Required document is unreadable",
                 }),
                 $unset: expect.objectContaining({ openApplicantEmail: 1 }),
+            })
+        );
+        expect(emitNotification).not.toHaveBeenCalled();
+    });
+
+    it("should notify the applicant after rejecting a signed-in application", async () => {
+        const applicantUserId = new mongoose.Types.ObjectId();
+        applicationRepo.updateApplication.mockResolvedValue({
+            ...makeApplication({ status: "pending", applicantUserId }),
+            status: "rejected",
+        });
+
+        await service.rejectApplication(
+            applicationId.toString(),
+            "admin-1",
+            "Required document is unreadable"
+        );
+
+        expect(emitNotification).toHaveBeenCalledWith(
+            expect.objectContaining({
+                recipientUserId: applicantUserId.toString(),
+                type: "application_rejected",
+                message: expect.stringContaining("Required document is unreadable"),
+                refType: "restaurant_application",
+                refId: applicationId.toString(),
             })
         );
     });

@@ -178,17 +178,66 @@ describe("User Routes", () => {
             expect(response.status).toBe(403);
         });
 
-        it("should return all users for admin", async () => {
+        it("should return paginated users for admin with the legacy envelope", async () => {
             token.verifyAccessToken.mockReturnValue({ userId: "admin-1" });
             userRepo.getUser.mockResolvedValue(admin);
-            userService.getAllUsers.mockResolvedValue([customer, admin]);
+            const pagination = { page: 1, limit: 20, total: 2 };
+            userService.getAllUsers.mockResolvedValue({
+                users: [customer, admin],
+                pagination,
+            });
 
             const response = await request(app)
                 .get("/api/users")
                 .set("Authorization", "Bearer valid-token");
 
             expect(response.status).toBe(200);
-            expect(response.body.results).toBe(2);
+            expect(response.body).toEqual({
+                status: "success",
+                results: 2,
+                data: { users: [customer, admin], pagination },
+            });
+            expect(userService.getAllUsers).toHaveBeenCalledWith({});
+        });
+
+        it("should pass filters and pagination query to the service", async () => {
+            token.verifyAccessToken.mockReturnValue({ userId: "admin-1" });
+            userRepo.getUser.mockResolvedValue(admin);
+            userService.getAllUsers.mockResolvedValue({
+                users: [customer],
+                pagination: { page: 2, limit: 10, total: 11 },
+            });
+
+            const response = await request(app)
+                .get("/api/users?role=customer&accountStatus=active&page=2&limit=10")
+                .set("Authorization", "Bearer valid-token");
+
+            expect(response.status).toBe(200);
+            expect(userService.getAllUsers).toHaveBeenCalledWith({
+                role: "customer",
+                accountStatus: "active",
+                page: "2",
+                limit: "10",
+            });
+        });
+
+        it("should map invalid user filters to 400", async () => {
+            token.verifyAccessToken.mockReturnValue({ userId: "admin-1" });
+            userRepo.getUser.mockResolvedValue(admin);
+            const AppError = require("../../../../src/core/utils/AppError");
+            userService.getAllUsers.mockRejectedValueOnce(
+                new AppError(400, "Invalid user filters")
+            );
+
+            const response = await request(app)
+                .get("/api/users?limit=999")
+                .set("Authorization", "Bearer valid-token");
+
+            expect(response.status).toBe(400);
+            expect(response.body).toEqual({
+                success: false,
+                message: "Invalid user filters",
+            });
         });
     });
 

@@ -9,6 +9,7 @@ const authService = require("../auth/auth.service");
 const storage = require("../../core/storage/privateStorage");
 const AppError = require("../../core/utils/AppError");
 const { applicationListQuerySchema } = require("./restaurantApplication.validation");
+const { emitNotification } = require("../notification/notification.service");
 
 const DRAFT_EXPIRY_HOURS = 48;
 const MAX_DOCUMENTS = 8;
@@ -420,6 +421,7 @@ exports.approveApplication = async (applicationId, adminId) => {
     let approvedApplication;
     let restaurant;
     let provisionedOwner;
+    let ownerId = null;
 
     try {
         await mongoSession.withTransaction(async () => {
@@ -471,6 +473,7 @@ exports.approveApplication = async (applicationId, adminId) => {
                     mongoSession
                 );
                 if (!owner) throw new AppError(409, "Applicant account changed during approval");
+                ownerId = owner._id;
                 ownerWasAlreadyActive = true;
             } else {
                 if (application.applicantUserId) {
@@ -486,6 +489,7 @@ exports.approveApplication = async (applicationId, adminId) => {
                     mongoSession
                 );
                 owner = provisionedOwner.user;
+                ownerId = owner._id;
             }
 
             restaurant = await restaurantRepo.createRestaurant(
@@ -560,6 +564,17 @@ exports.approveApplication = async (applicationId, adminId) => {
         }
     }
 
+    if (ownerId) {
+        emitNotification({
+            recipientUserId: ownerId.toString(),
+            type: "application_approved",
+            title: "Application approved",
+            message: `Your restaurant application for "${approvedApplication.restaurant.name}" was approved.`,
+            refType: "restaurant_application",
+            refId: approvedApplication._id.toString(),
+        });
+    }
+
     return {
         application: approvedApplication,
         restaurant,
@@ -590,5 +605,17 @@ exports.rejectApplication = async (applicationId, adminId, reason) => {
     );
 
     if (!rejected) throw new AppError(409, "Application has already been reviewed");
+
+    if (rejected.applicantUserId) {
+        emitNotification({
+            recipientUserId: rejected.applicantUserId.toString(),
+            type: "application_rejected",
+            title: "Application rejected",
+            message: `Your restaurant application was rejected. Reason: ${reason.trim()}`,
+            refType: "restaurant_application",
+            refId: rejected._id.toString(),
+        });
+    }
+
     return rejected;
 };

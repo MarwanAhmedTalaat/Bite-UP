@@ -1,6 +1,7 @@
 const userRepo = require("./user.repository.js");
 const publicStorage = require("../../core/storage/publicStorage");
 const AppError = require("../../core/utils/AppError.js");
+const { userListQuerySchema } = require("./user.validation.js");
 
 const serializeProfile = (user) => ({
     _id: user._id,
@@ -21,8 +22,18 @@ const serializeProfile = (user) => ({
     return serializeProfile(user);
     }
 
-    exports.getAllUsers = async () => {
-    return userRepo.getAllUsers()
+    exports.getAllUsers = async (query = {}) => {
+    const parsed = userListQuerySchema.safeParse(query);
+    if (!parsed.success) throw new AppError(400, "Invalid user filters");
+    const { page, limit, role, accountStatus } = parsed.data;
+    const filter = {};
+    if (role) filter.role = role;
+    if (accountStatus) filter.accountStatus = accountStatus;
+    const [users, total] = await Promise.all([
+        userRepo.getAllUsers(filter, { skip: (page - 1) * limit, limit }),
+        userRepo.countUsers(filter),
+    ]);
+    return { users, pagination: { page, limit, total } };
     }
 
     exports.updateMe = async (id, data) => {

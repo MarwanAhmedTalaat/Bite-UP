@@ -2,6 +2,7 @@
 jest.mock("../../../../src/modules/user/user.repository", () => ({
     getUser: jest.fn(),
     getAllUsers: jest.fn(),
+    countUsers: jest.fn(),
     updateUser: jest.fn(),
     deleteUser: jest.fn(),
 }));
@@ -76,11 +77,59 @@ describe("User Service", () => {
     });
 
     describe("getAllUsers", () => {
-        it("should return all users", async () => {
+        it("should return paginated users with defaults", async () => {
             const users = [{ _id: "user-1" }, { _id: "user-2" }];
             userRepo.getAllUsers.mockResolvedValue(users);
+            userRepo.countUsers.mockResolvedValue(2);
 
-            await expect(userService.getAllUsers()).resolves.toEqual(users);
+            await expect(userService.getAllUsers()).resolves.toEqual({
+                users,
+                pagination: { page: 1, limit: 20, total: 2 },
+            });
+            expect(userRepo.getAllUsers).toHaveBeenCalledWith(
+                {},
+                { skip: 0, limit: 20 }
+            );
+            expect(userRepo.countUsers).toHaveBeenCalledWith({});
+        });
+
+        it("should filter by role and account status with pagination", async () => {
+            userRepo.getAllUsers.mockResolvedValue([{ _id: "user-1" }]);
+            userRepo.countUsers.mockResolvedValue(11);
+
+            const result = await userService.getAllUsers({
+                role: "owner",
+                accountStatus: "active",
+                page: "2",
+                limit: "10",
+            });
+
+            const filter = { role: "owner", accountStatus: "active" };
+            expect(userRepo.getAllUsers).toHaveBeenCalledWith(filter, {
+                skip: 10,
+                limit: 10,
+            });
+            expect(userRepo.countUsers).toHaveBeenCalledWith(filter);
+            expect(result.pagination).toEqual({ page: 2, limit: 10, total: 11 });
+        });
+
+        it("should reject invalid user filters before querying", async () => {
+            for (const query of [
+                { role: "superadmin" },
+                { accountStatus: "pending" },
+                { page: "0" },
+                { limit: "51" },
+                { isDeleted: "false" },
+            ]) {
+                await expect(
+                    userService.getAllUsers(query)
+                ).rejects.toMatchObject({
+                    status: 400,
+                    message: "Invalid user filters",
+                });
+            }
+            expect(userRepo.getAllUsers).not.toHaveBeenCalled();
+            expect(userRepo.countUsers).not.toHaveBeenCalled();
         });
     });
 

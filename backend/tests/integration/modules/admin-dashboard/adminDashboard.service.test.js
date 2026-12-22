@@ -5,6 +5,7 @@ const userRepo = require("../../../../src/modules/user/user.repository");
 const restaurantRepo = require("../../../../src/modules/restaurant/restaurant.repository");
 const orderRepo = require("../../../../src/modules/order/order.repository");
 const reviewRepo = require("../../../../src/modules/review/review.repository");
+const { emitNotification } = require("../../../../src/modules/notification/notification.service");
 const { buildOrderQrCode } = require("../../../../src/modules/order/order.qr");
 
 jest.mock("../../../../src/modules/user/user.repository", () => ({
@@ -23,6 +24,9 @@ jest.mock("../../../../src/modules/order/order.repository", () => ({
 }));
 jest.mock("../../../../src/modules/review/review.repository", () => ({
     getPlatformRatingSummary: jest.fn(),
+}));
+jest.mock("../../../../src/modules/notification/notification.service", () => ({
+    emitNotification: jest.fn(),
 }));
 
 describe("Admin Dashboard Service", () => {
@@ -352,6 +356,7 @@ describe("Admin Dashboard Service", () => {
                 message: "Invalid restaurant id",
             });
             expect(restaurantRepo.updateRestaurant).not.toHaveBeenCalled();
+            expect(emitNotification).not.toHaveBeenCalled();
         });
 
         it("should reject invalid status payloads before updating", async () => {
@@ -393,6 +398,14 @@ describe("Admin Dashboard Service", () => {
             );
             expect(restaurant.approvalStatus).toBe("approved");
             expect(restaurant).not.toHaveProperty("suspendedBy");
+            expect(emitNotification).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    recipientUserId: ownerId.toString(),
+                    type: "restaurant_approved",
+                    refType: "restaurant",
+                    refId: restaurantId.toString(),
+                })
+            );
         });
 
         it("should refuse to approve an already approved restaurant", async () => {
@@ -475,6 +488,13 @@ describe("Admin Dashboard Service", () => {
             );
             expect(restaurant.adminStatus).toBe("suspended");
             expect(restaurant.suspensionReason).toBe("Hygiene violation");
+            expect(emitNotification).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    recipientUserId: ownerId.toString(),
+                    type: "restaurant_suspended",
+                    message: expect.stringContaining("Hygiene violation"),
+                })
+            );
         });
 
         it("should suspend without a reason when none is provided", async () => {
@@ -536,6 +556,12 @@ describe("Admin Dashboard Service", () => {
             );
             expect(restaurant.adminStatus).toBe("active");
             expect(restaurant.isOpen).toBe(false);
+            expect(emitNotification).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    recipientUserId: ownerId.toString(),
+                    type: "restaurant_activated",
+                })
+            );
         });
 
         it("should refuse to activate a restaurant that is not suspended", async () => {

@@ -42,15 +42,42 @@ describe("User Repository", () => {
     });
 
     describe("getAllUsers", () => {
-        it("should return all users", async () => {
+        it("should return users sorted by newest first", async () => {
             const users = [{ _id: "user-1" }];
-            const query = { lean: jest.fn().mockResolvedValue(users) };
+            const query = {
+                sort: jest.fn().mockReturnThis(),
+                skip: jest.fn().mockReturnThis(),
+                limit: jest.fn().mockReturnThis(),
+                lean: jest.fn().mockResolvedValue(users),
+            };
             User.find.mockReturnValue(query);
 
             await expect(userRepo.getAllUsers()).resolves.toEqual(users);
 
-            expect(User.find).toHaveBeenCalled();
+            expect(User.find).toHaveBeenCalledWith({});
+            expect(query.sort).toHaveBeenCalledWith({ createdAt: -1 });
+            expect(query.skip).not.toHaveBeenCalled();
+            expect(query.limit).not.toHaveBeenCalled();
             expect(query.lean).toHaveBeenCalled();
+        });
+
+        it("should apply a filter and pagination", async () => {
+            const query = {
+                sort: jest.fn().mockReturnThis(),
+                skip: jest.fn().mockReturnThis(),
+                limit: jest.fn().mockReturnThis(),
+                lean: jest.fn().mockResolvedValue([{ _id: "user-1" }]),
+            };
+            User.find.mockReturnValue(query);
+
+            await userRepo.getAllUsers(
+                { role: "owner" },
+                { skip: 10, limit: 5 }
+            );
+
+            expect(User.find).toHaveBeenCalledWith({ role: "owner" });
+            expect(query.skip).toHaveBeenCalledWith(10);
+            expect(query.limit).toHaveBeenCalledWith(5);
         });
     });
 
