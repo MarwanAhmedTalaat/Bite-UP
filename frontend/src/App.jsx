@@ -7,6 +7,7 @@ import CustomerProfilePage from './pages/CustomerProfilePage'
 import RestaurantDetailsPage from './pages/RestaurantDetailsPage'
 import RestaurantOwnerDashboard from './pages/RestaurantOwnerDashboard'
 import AdminDashboard from './pages/AdminDashboard'
+import OrderConfirmationPage from './pages/OrderConfirmationPage'
 
 function App() {
   return (
@@ -33,6 +34,16 @@ function App() {
 
         />
         <Route path="/admin/dashboard" element={<AdminDashboard />} />
+
+        <Route path="/orders/confirmation" element={<OrderConfirmationPage />} />
+        <Route
+          path="/orders/:orderId/confirmation"
+          element={<OrderConfirmationPage />}
+        />
+        <Route
+          path="/restaurants/:restaurantId/orders/:orderId/confirmation"
+          element={<OrderConfirmationPage />}
+        />
 
       </Routes>
     </BrowserRouter>

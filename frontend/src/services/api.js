@@ -4,6 +4,16 @@ const API_BASE_URL =
 
 let refreshPromise = null
 
+export function unwrapEnvelope(response, fallbackMessage = 'Request failed.') {
+  if (!response) return null
+
+  if (response.success === false) {
+    throw new Error(response.message || fallbackMessage)
+  }
+
+  return response.data ?? response
+}
+
 async function parseResponse(response) {
   const responseText = await response.text()
 

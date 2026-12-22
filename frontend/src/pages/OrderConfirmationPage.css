@@ -1,0 +1,593 @@
+.order-confirmation-page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background-color: #fbf7f4;
+  color: #241b20;
+}
+
+.order-confirmation-main {
+  flex: 1;
+  padding: 24px 0 64px;
+}
+
+.order-confirmation-container {
+  max-width: 740px;
+}
+
+/* Breadcrumb */
+.order-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: #7c6f76;
+  margin-bottom: 24px;
+}
+
+.order-breadcrumb a {
+  color: #7c6f76;
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+
+.order-breadcrumb a:hover {
+  color: #8b1e3f;
+}
+
+.order-breadcrumb-current {
+  color: #241b20;
+  font-weight: 600;
+}
+
+/* Main Card */
+.order-confirmation-card {
+  background-color: #ffffff;
+  border: 1px solid #efe7e1;
+  border-radius: 16px;
+  box-shadow: 0 10px 30px rgba(41, 33, 42, 0.05);
+  padding: 40px 36px;
+  text-align: center;
+}
+
+.order-state-card {
+  padding: 48px 32px;
+}
+
+.order-state-card h1 {
+  font-size: 24px;
+  font-weight: 700;
+  margin: 12px 0 8px;
+  color: #1f171c;
+}
+
+.order-state-message {
+  color: #6b5e65;
+  font-size: 15px;
+  max-width: 440px;
+  margin: 0 auto 24px;
+  line-height: 1.5;
+}
+
+.order-spinner {
+  width: 36px;
+  height: 36px;
+  border: 3px solid #efe7e1;
+  border-top-color: #8b1e3f;
+  border-radius: 50%;
+  margin: 0 auto 12px;
+  animation: orderSpin 0.8s linear infinite;
+}
+
+@keyframes orderSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Status Icon & Pill */
+.order-status-icon {
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  margin: 0 auto 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.order-status-icon.is-success {
+  background-color: #e3f3eb;
+}
+
+.order-status-icon.is-danger {
+  background-color: #fbeaea;
+}
+
+.order-status-icon-circle {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  font-weight: 700;
+  font-size: 18px;
+}
+
+.order-status-icon.is-success .order-status-icon-circle {
+  background-color: #0b4f3a;
+}
+
+.order-status-icon.is-danger .order-status-icon-circle {
+  background-color: #b42318;
+}
+
+.order-status-pill {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.9px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  margin-bottom: 14px;
+}
+
+.order-status-pill.is-success {
+  background-color: #e3f3eb;
+  color: #0b4f3a;
+}
+
+.order-status-pill.is-danger {
+  background-color: #fbeaea;
+  color: #b42318;
+}
+
+.order-confirmation-title {
+  font-size: 28px;
+  font-weight: 800;
+  color: #1f171c;
+  margin: 0 0 8px;
+}
+
+.order-confirmation-subtitle {
+  font-size: 14px;
+  color: #6b5e65;
+  max-width: 440px;
+  margin: 0 auto 26px;
+  line-height: 1.55;
+}
+
+/* Order Reference Bar */
+.order-reference-bar {
+  background-color: #f4eee9;
+  border-radius: 10px;
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+  text-align: left;
+}
+
+.order-reference-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.8px;
+  color: #6b5e65;
+}
+
+.order-reference-value-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.order-reference-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 13px;
+  font-weight: 700;
+  color: #1f171c;
+  word-break: break-all;
+}
+
+.order-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background-color: #ffffff;
+  border: 1px solid #e2d9d2;
+  border-radius: 7px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #241b20;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.order-copy-btn:hover {
+  background-color: #faf7f5;
+  border-color: #cbbdb4;
+}
+
+/* Order Summary Box */
+.order-summary-box {
+  background-color: #faf7f5;
+  border: 1px solid #efe7e1;
+  border-radius: 12px;
+  padding: 18px 20px;
+  margin-bottom: 16px;
+  text-align: left;
+}
+
+.order-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #eae0d9;
+}
+
+.order-summary-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.order-summary-total {
+  text-align: right;
+}
+
+.order-summary-label {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.7px;
+  color: #7c6f76;
+}
+
+.order-summary-value {
+  font-size: 14px;
+  font-weight: 700;
+  color: #1f171c;
+}
+
+.order-summary-price {
+  font-size: 15px;
+  font-weight: 800;
+  color: #8b1e3f;
+}
+
+.order-payment-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 14px;
+  flex-wrap: wrap;
+}
+
+.order-payment-method {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #241b20;
+}
+
+.order-payment-method svg {
+  color: #8b1e3f;
+}
+
+.order-payment-note {
+  font-size: 12px;
+  color: #7c6f76;
+}
+
+/* Itemized Breakdown */
+.order-items-section {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px dashed #e5dad2;
+}
+
+.order-items-toggle {
+  width: 100%;
+  background: none;
+  border: none;
+  padding: 2px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 600;
+  color: #8b1e3f;
+  cursor: pointer;
+}
+
+.order-items-list {
+  display: none;
+  margin-top: 10px;
+}
+
+.order-items-list.is-open {
+  display: block;
+}
+
+.order-item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 13px;
+  color: #241b20;
+  padding: 5px 0;
+}
+
+.order-item-qty {
+  font-weight: 700;
+  color: #8b1e3f;
+}
+
+.order-item-price {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.order-totals-breakdown {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #eae0d9;
+}
+
+.order-subtotal-row,
+.order-discount-row {
+  color: #6b5e65;
+  font-size: 12.5px;
+}
+
+.order-grand-total-row {
+  font-weight: 700;
+  color: #1f171c;
+  padding-top: 6px;
+}
+
+/* Hand-off QR Accordion */
+.order-qr-accordion {
+  border: 1px solid #eae0d9;
+  border-radius: 10px;
+  background-color: #ffffff;
+  margin-bottom: 26px;
+  overflow: hidden;
+  text-align: left;
+}
+
+.order-qr-trigger {
+  width: 100%;
+  background: #ffffff;
+  border: none;
+  padding: 13px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 700;
+  color: #241b20;
+  cursor: pointer;
+}
+
+.order-qr-trigger-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.order-qr-trigger-left svg {
+  color: #8b1e3f;
+}
+
+.order-chevron {
+  display: inline-block;
+  font-size: 14px;
+  color: #6b5e65;
+  transition: transform 0.2s ease;
+}
+
+.order-chevron.is-open {
+  transform: rotate(180deg);
+}
+
+.order-qr-panel {
+  padding: 14px 16px 18px;
+  border-top: 1px solid #f0e8e2;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  background-color: #fcfaf8;
+}
+
+.order-qr-svg {
+  border: 1px solid #e5dad2;
+  border-radius: 8px;
+  padding: 6px;
+  background: #ffffff;
+  flex-shrink: 0;
+}
+
+.order-qr-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.order-qr-meta strong {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 13px;
+  color: #1f171c;
+}
+
+.order-qr-meta span {
+  font-size: 12.5px;
+  color: #6b5e65;
+}
+
+/* Action Buttons */
+.order-actions-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.order-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease,
+    color 0.2s ease;
+}
+
+.order-btn-primary {
+  background-color: #8b1e3f;
+  color: #ffffff;
+  border: 1px solid #8b1e3f;
+}
+
+.order-btn-primary:hover {
+  background-color: #721733;
+  border-color: #721733;
+  color: #ffffff;
+}
+
+.order-btn-secondary {
+  background-color: #ffffff;
+  color: #241b20;
+  border: 1px solid #ddd3cc;
+}
+
+.order-btn-secondary:hover {
+  background-color: #faf7f5;
+  border-color: #c5b8af;
+  color: #241b20;
+}
+
+.order-btn-ghost {
+  background-color: transparent;
+  color: #4a3d44;
+  border: 1px solid transparent;
+}
+
+.order-btn-ghost:hover {
+  background-color: #f4eee9;
+  color: #1f171c;
+}
+
+/* Responsive Mobile Layout */
+@media (max-width: 640px) {
+  .order-confirmation-main {
+    padding: 16px 0 40px;
+  }
+
+  .order-confirmation-card {
+    padding: 28px 18px;
+    border-radius: 14px;
+  }
+
+  .order-confirmation-title {
+    font-size: 23px;
+  }
+
+  .order-reference-bar {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .order-reference-value-group {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .order-summary-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .order-summary-total {
+    text-align: left;
+  }
+
+  .order-payment-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+  }
+
+  .order-qr-panel {
+    flex-direction: column;
+    text-align: center;
+  }
+
+  .order-actions-row {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .order-btn {
+    width: 100%;
+  }
+}
+
+/* Clean Print Styles */
+@media print {
+  .order-confirmation-page {
+    background-color: #ffffff;
+  }
+
+  .navbar,
+  .footer-section,
+  .no-print,
+  .order-chevron {
+    display: none !important;
+  }
+
+  .order-confirmation-main {
+    padding: 0;
+  }
+
+  .order-confirmation-container {
+    max-width: 100%;
+    padding: 0;
+  }
+
+  .order-confirmation-card {
+    border: none;
+    box-shadow: none;
+    padding: 16px 0;
+  }
+
+  .order-items-list {
+    display: block !important;
+  }
+
+  .order-reference-bar,
+  .order-summary-box,
+  .order-qr-accordion {
+    break-inside: avoid;
+  }
+}
