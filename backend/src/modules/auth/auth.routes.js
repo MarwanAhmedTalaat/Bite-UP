@@ -28,6 +28,10 @@ router
     .post(csrfProtection, authController.refresh);
 
 router
+    .route("/logout")
+    .post(csrfProtection, authController.logout);
+
+router
     .route("/forgot-password")
     .post(passwordResetLimiter, validate(authValidation.forgotPasswordSchema), authController.forgotPassword);
 

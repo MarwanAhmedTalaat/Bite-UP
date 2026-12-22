@@ -22,6 +22,17 @@ const setCsrfCookie = (res, csrfToken) => {
     });
 };
 
+const clearAuthCookies = res => {
+    const options = {
+        secure: process.env.NODE_ENV === "production",
+        sameSite: process.env.COOKIE_SAME_SITE || "lax",
+        path: "/api/auth",
+    };
+
+    res.clearCookie("refreshToken", { ...options, httpOnly: true });
+    res.clearCookie("csrfToken", { ...options, httpOnly: false });
+};
+
 const sendAuthResponse = (res, result, clientType, statusCode = 200) => {
     const responseData = {
         accessToken: result.accessToken,
@@ -83,6 +94,21 @@ exports.refresh = catchAsync(async (req, res) => {
     const result = await authService.refresh(refreshToken);
 
     return sendAuthResponse(res, result, clientType);
+});
+
+exports.logout = catchAsync(async (req, res) => {
+    const refreshToken = req.cookies?.refreshToken;
+
+    if (refreshToken) {
+        await authService.logout(refreshToken);
+    }
+
+    clearAuthCookies(res);
+
+    return res.status(200).json({
+        success: true,
+        data: { message: "Logged out successfully" },
+    });
 });
 
 exports.forgotPassword = catchAsync(async (req, res) => {

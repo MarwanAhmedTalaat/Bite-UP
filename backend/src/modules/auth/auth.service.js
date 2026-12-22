@@ -425,6 +425,19 @@ exports.refresh = async (refreshToken) => {
     };
 };
 
+exports.logout = async (refreshToken) => {
+    if (!refreshToken) return { message: "Logged out successfully" };
+
+    try {
+        const decoded = token.verifyRefreshToken(refreshToken);
+        await sessionService.revokeSession(decoded.sid, decoded.sub);
+    } catch {
+        return { message: "Logged out successfully" };
+    }
+
+    return { message: "Logged out successfully" };
+};
+
 exports.forgotPassword = async (email) => {
     const normalizedEmail = normalizeEmail(email);
 

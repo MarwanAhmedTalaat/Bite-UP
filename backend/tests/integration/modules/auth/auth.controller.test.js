@@ -24,6 +24,7 @@ describe("Auth Controller", () => {
             status: jest.fn().mockReturnThis(),
             json: jest.fn().mockReturnThis(),
             cookie: jest.fn().mockReturnThis(),
+            clearCookie: jest.fn().mockReturnThis(),
         };
 
         next = jest.fn();
@@ -314,6 +315,63 @@ describe("Auth Controller", () => {
             authService.refresh.mockRejectedValue(error);
 
             await authController.refresh(req, res, next);
+
+            expect(next).toHaveBeenCalledWith(error);
+        });
+    });
+
+    describe("logout", () => {
+        it("should revoke the refresh cookie session and clear auth cookies", async () => {
+            req.cookies = { refreshToken: "cookie-refresh-token" };
+            authService.logout.mockResolvedValue({
+                message: "Logged out successfully",
+            });
+
+            await authController.logout(req, res, next);
+
+            expect(authService.logout).toHaveBeenCalledWith(
+                "cookie-refresh-token"
+            );
+            expect(res.clearCookie).toHaveBeenCalledTimes(2);
+            expect(res.clearCookie).toHaveBeenNthCalledWith(
+                1,
+                "refreshToken",
+                expect.objectContaining({
+                    httpOnly: true,
+                    path: "/api/auth",
+                })
+            );
+            expect(res.clearCookie).toHaveBeenNthCalledWith(
+                2,
+                "csrfToken",
+                expect.objectContaining({
+                    httpOnly: false,
+                    path: "/api/auth",
+                })
+            );
+            expect(res.status).toHaveBeenCalledWith(200);
+            expect(res.json).toHaveBeenCalledWith({
+                success: true,
+                data: { message: "Logged out successfully" },
+            });
+        });
+
+        it("should still clear cookies when no refresh cookie exists", async () => {
+            req.cookies = {};
+
+            await authController.logout(req, res, next);
+
+            expect(authService.logout).not.toHaveBeenCalled();
+            expect(res.clearCookie).toHaveBeenCalledTimes(2);
+            expect(res.status).toHaveBeenCalledWith(200);
+        });
+
+        it("should pass logout errors to the error handler", async () => {
+            const error = new Error("Logout failed");
+            req.cookies = { refreshToken: "cookie-refresh-token" };
+            authService.logout.mockRejectedValue(error);
+
+            await authController.logout(req, res, next);
 
             expect(next).toHaveBeenCalledWith(error);
         });

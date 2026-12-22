@@ -173,6 +173,27 @@ describe("Auth Routes", () => {
         });
     });
 
+    describe("POST /api/auth/logout", () => {
+        it("should clear auth cookies and return success", async () => {
+            const response = await request(app)
+                .post("/api/auth/logout")
+                .set("x-client-type", "web");
+
+            expect(response.status).toBe(200);
+            expect(response.body).toEqual({
+                success: true,
+                data: { message: "Logged out successfully" },
+            });
+            expect(response.headers["set-cookie"]).toEqual(
+                expect.arrayContaining([
+                    expect.stringContaining("refreshToken=;"),
+                    expect.stringContaining("csrfToken=;"),
+                ])
+            );
+            expect(authService.logout).not.toHaveBeenCalled();
+        });
+    });
+
     describe("POST /api/auth/login", () => {
         const loginData = {
             identifier: "marwan@example.com",

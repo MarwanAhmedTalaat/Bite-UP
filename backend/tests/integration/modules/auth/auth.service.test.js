@@ -609,6 +609,60 @@ describe("Auth Service", () => {
         });
     });
 
+    describe("logout", () => {
+        it("should revoke the session from a valid refresh token", async () => {
+            token.verifyRefreshToken.mockReturnValue({
+                sub: createdUser._id,
+                sid: createdSessionMock._id,
+            });
+            sessionService.revokeSession.mockResolvedValue({
+                _id: createdSessionMock._id,
+            });
+
+            await expect(
+                authService.logout("refreshToken123")
+            ).resolves.toEqual({ message: "Logged out successfully" });
+
+            expect(token.verifyRefreshToken).toHaveBeenCalledWith(
+                "refreshToken123"
+            );
+            expect(sessionService.revokeSession).toHaveBeenCalledWith(
+                createdSessionMock._id,
+                createdUser._id
+            );
+        });
+
+        it("should be a no-op without a refresh token", async () => {
+            await expect(authService.logout()).resolves.toEqual({
+                message: "Logged out successfully",
+            });
+
+            expect(token.verifyRefreshToken).not.toHaveBeenCalled();
+            expect(sessionService.revokeSession).not.toHaveBeenCalled();
+        });
+
+        it("should ignore invalid tokens and session revocation errors", async () => {
+            token.verifyRefreshToken.mockImplementation(() => {
+                throw new Error("invalid token");
+            });
+            await expect(authService.logout("bad-token")).resolves.toEqual({
+                message: "Logged out successfully",
+            });
+            expect(sessionService.revokeSession).not.toHaveBeenCalled();
+
+            token.verifyRefreshToken.mockReturnValue({
+                sub: createdUser._id,
+                sid: createdSessionMock._id,
+            });
+            sessionService.revokeSession.mockRejectedValue(
+                new AppError(404, "Active session not found")
+            );
+            await expect(authService.logout("stale-token")).resolves.toEqual({
+                message: "Logged out successfully",
+            });
+        });
+    });
+
     describe("owner activation", () => {
         it("should consume a hashed activation token, set the password and publish the owner's restaurants", async () => {
             const activationToken = "one-time-owner-token";

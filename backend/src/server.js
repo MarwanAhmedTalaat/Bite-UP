@@ -3,7 +3,14 @@ const app = require('./app');
 const connectDB = require('./config/database.js');
 const mongoose = require('mongoose');
 
-const PORT = process.env.PORT || 9000;
+const parsedPort = Number(process.env.PORT);
+const PORT =
+    process.env.PORT !== "" &&
+    Number.isInteger(parsedPort) &&
+    parsedPort >= 0 &&
+    parsedPort <= 65535
+        ? parsedPort
+        : 9000;
 
 let server;
 let isShuttingDown = false;
