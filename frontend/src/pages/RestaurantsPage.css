@@ -1,0 +1,229 @@
+.restaurants-page {
+  background-color: #fff8f5;
+  min-height: 800px;
+  padding: 25px 0 70px;
+}
+
+.page-breadcrumb {
+  display: flex;
+  gap: 10px;
+  font-size: 13px;
+  color: #888;
+  margin-bottom: 35px;
+}
+
+.page-breadcrumb a {
+  color: #e85d2a;
+  text-decoration: none;
+}
+
+.page-heading {
+  margin-bottom: 35px;
+}
+
+.page-heading > span {
+  display: inline-block;
+  color: #d77991;
+  background-color: #fce8ed;
+  padding: 7px 14px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  margin-bottom: 15px;
+}
+
+.page-heading h1 {
+  font-size: 42px;
+  font-weight: 800;
+  color: #252525;
+  margin-bottom: 12px;
+}
+
+.page-heading p {
+  color: #777;
+  font-size: 15px;
+  line-height: 1.7;
+  max-width: 550px;
+}
+
+.restaurant-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  background: #ffffff;
+  padding: 12px;
+  border: 1px solid #eee2dd;
+  border-radius: 12px;
+  margin-bottom: 20px;
+}
+
+.restaurant-search-bar input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid #eee2dd;
+  background: #fffaf8;
+  border-radius: 8px;
+  outline: none;
+  padding: 13px 16px;
+  font-size: 14px;
+}
+
+.restaurant-search-bar select {
+  border: 1px solid #eee2dd;
+  background: #fffaf8;
+  padding: 13px 16px;
+  border-radius: 8px;
+  outline: none;
+  cursor: pointer;
+  font-size: 13px;
+  color: #555;
+  min-width: 180px;
+}
+
+.restaurant-search-bar input:focus,
+.restaurant-search-bar select:focus {
+  border-color: #d77991;
+}
+.restaurant-filters {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 25px;
+  flex-wrap: wrap;
+}
+
+.filter-btn {
+  border: none;
+  background-color: #f4e9e4;
+  color: #555;
+  padding: 12px 20px;
+  border-radius: 25px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.3s;
+}
+
+.filter-btn:hover {
+  background-color: #f4d5d9;
+  color: #d77991;
+}
+
+.filter-btn.active {
+  background-color: #d77991;
+  color: white;
+}
+.restaurants-page .listing-card .listing-image {
+  height: 190px;
+  width: 100%;
+  background: linear-gradient(135deg, #ffd5b8, #f6a77d);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+.restaurants-page .listing-card .listing-button {
+  width: 100%;
+  background-color: #d77991;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  padding: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.3s;
+}
+
+.restaurants-page .listing-card .listing-button:hover {
+  background-color: #bd5e78;
+  color: white;
+}
+.page-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 40px;
+  margin-bottom: 35px;
+}
+
+.page-heading-content {
+  flex: 1;
+}
+
+.campus-pro-tip {
+  width: 280px;
+  background-color: #fff0e8;
+  border: 1px solid #f5d8c9;
+  border-radius: 12px;
+  padding: 20px;
+}
+
+.campus-pro-tip span {
+  color: #d77991;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.campus-pro-tip p {
+  color: #555;
+  font-size: 14px;
+  line-height: 1.6;
+  margin-top: 10px;
+}
+.restaurants-count {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 25px 0;
+  color: #555;
+  font-size: 14px;
+}
+
+.restaurants-count-actions {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+
+.restaurants-count-actions button {
+  background-color: #d77991;
+  color: white;
+  border: none;
+  padding: 10px 20px;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.3s;
+}
+
+.restaurants-count-actions button:hover {
+  background-color: #bd5e78;
+}
+.delivery-notice {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  background: #fff0e8;
+  border: 1px solid #f5d8c9;
+  border-radius: 15px;
+  padding: 25px 30px;
+  margin: 40px 0;
+}
+
+.delivery-icon {
+  font-size: 45px;
+}
+
+.delivery-text h3 {
+  color: #d77991;
+  font-size: 20px;
+  font-weight: bold;
+  margin-bottom: 8px;
+}
+
+.delivery-text p {
+  color: #666;
+  font-size: 14px;
+  margin: 0;
+}

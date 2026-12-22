@@ -1,0 +1,14 @@
+.signup-nav-btn {
+  background-color: #D63384;
+  color: white !important;
+  border-radius: 8px;
+  padding: 10px 20px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: 0.3s ease;
+}
+
+.signup-nav-btn:hover {
+  background-color: #B8256D;
+  color: white !important;
+}
