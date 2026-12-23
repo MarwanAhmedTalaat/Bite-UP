@@ -8,33 +8,25 @@ import RestaurantDetailsPage from './pages/RestaurantDetailsPage'
 import RestaurantOwnerDashboard from './pages/RestaurantOwnerDashboard'
 import AdminDashboard from './pages/AdminDashboard'
 import OrderConfirmationPage from './pages/OrderConfirmationPage'
+import ForgotPasswordPage from './pages/ForgotPasswordPage'
+import CartPage from './pages/CartPage'
 
 function App() {
   return (
     <BrowserRouter>
       <Routes>
-
         <Route path="/" element={<HomePage />} />
-
         <Route path="/restaurants" element={<RestaurantsPage />} />
-
         <Route path="/signin" element={<SignInPage />} />
-
         <Route path="/signup" element={<SignUpPage />} />
-
         <Route path="/profile" element={<CustomerProfilePage />} />
-
         <Route
-               path="/restaurants/:restaurantSlug"
-            element={<RestaurantDetailsPage />}
-          />
-        <Route
-               path="/owner/dashboard"
-             element={<RestaurantOwnerDashboard />}
-
+          path="/restaurants/:restaurantSlug"
+          element={<RestaurantDetailsPage />}
         />
+        <Route path="/owner/dashboard" element={<RestaurantOwnerDashboard />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/admin/dashboard" element={<AdminDashboard />} />
-
         <Route path="/orders/confirmation" element={<OrderConfirmationPage />} />
         <Route
           path="/orders/:orderId/confirmation"
@@ -44,7 +36,7 @@ function App() {
           path="/restaurants/:restaurantId/orders/:orderId/confirmation"
           element={<OrderConfirmationPage />}
         />
-
+        <Route path="/cart" element={<CartPage />} />
       </Routes>
     </BrowserRouter>
   )

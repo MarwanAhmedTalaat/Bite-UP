@@ -5,10 +5,6 @@
   color: #3a2a20;
 }
 
-/* Sidebar */
-
-/* Sidebar */
-
 .dashboard-sidebar {
   width: 210px;
   min-height: 100vh;
@@ -705,4 +701,68 @@
 
 .profile-error {
   color: #c0392b;
+}
+/* Menu Item Layout */
+
+.menu-item-info {
+  flex: 1;
+}
+
+.menu-item-info h3 {
+  font-size: 15px;
+  color: #39291f;
+  margin-bottom: 6px;
+}
+
+.menu-item-info p {
+  font-size: 12px;
+  color: #8b8179;
+  margin-bottom: 8px;
+}
+
+.menu-item-info span {
+  font-size: 11px;
+  color: #a34d68;
+}
+
+.menu-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.menu-item-actions strong {
+  color: #39291f;
+  font-size: 13px;
+}
+
+/* Profile Form */
+
+.profile-form label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #493a35;
+}
+
+.profile-form input:focus,
+.profile-form textarea:focus {
+  outline: none;
+  border-color: #a34d68;
+  box-shadow: 0 0 0 2px #f7e8ec;
+}
+
+.profile-heading p {
+  color: #8b8179;
+  font-size: 12px;
+}
+
+.availability-box p {
+  color: #8b8179;
+  font-size: 13px;
+}
+
+.availability-box button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }

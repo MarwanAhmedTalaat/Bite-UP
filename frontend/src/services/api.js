@@ -24,7 +24,7 @@ async function parseResponse(response) {
   }
 }
 
-function clearAuth() {
+export function clearAuth() {
   sessionStorage.removeItem('accessToken')
   sessionStorage.removeItem('csrfToken')
 }
