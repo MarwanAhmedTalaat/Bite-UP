@@ -17,19 +17,15 @@ function CustomerProfilePage() {
 
   useEffect(() => {
     async function loadProfile() {
-      const token = sessionStorage.getItem('accessToken')
-
-      if (!token) {
-  setError('Please sign in to view your profile.')
-  setLoading(false)
-  return
-}
-
       try {
         const response = await getProfile()
-        setUser(response.data.user)
+        setUser(response.user)
       } catch (err) {
-        setError(err.message || 'Failed to load your profile.')
+        if (err.status === 401 || err.status === 403) {
+          setError('Please sign in to view your profile.')
+        } else {
+          setError(err.message || 'Failed to load your profile.')
+        }
       } finally {
         setLoading(false)
       }
@@ -67,7 +63,7 @@ if (lastName.trim().length < 3 || lastName.trim().length > 40) {
         lastName: lastName.trim(),
       })
 
-      setUser(response.data.user)
+      setUser(response.user)
       setIsEditing(false)
       setEditMessage('Profile updated successfully!')
     } catch (err) {

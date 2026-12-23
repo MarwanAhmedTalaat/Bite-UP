@@ -1,81 +1,340 @@
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import Navbar from '../components/layout/Navbar'
 import Footer from '../components/layout/Footer'
 import logo from '../assets/logo.jpg'
-import { login } from '../services/authService'
-import { apiRequest } from '../services/api'
+import { login, googleLogin, getCurrentUser } from '../services/authService'
+import {
+  apiRequest,
+  clearAuth,
+  getRoleFromAccessToken,
+  isAccountUnavailableError,
+  normalizeRole,
+  storeUser,
+  unwrapEnvelope,
+} from '../services/api'
 import './SignInPage.css'
-import { Link } from 'react-router-dom'
+
+const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || ''
+const GOOGLE_SCRIPT_SRC = 'https://accounts.google.com/gsi/client'
+
+let googleScriptPromise = null
+
+function loadGoogleIdentityScript() {
+  if (window.google?.accounts?.id) {
+    return Promise.resolve()
+  }
+
+  if (!googleScriptPromise) {
+    googleScriptPromise = new Promise((resolve, reject) => {
+      const existing = document.querySelector(`script[src="${GOOGLE_SCRIPT_SRC}"]`)
+
+      if (existing) {
+        existing.addEventListener('load', () => resolve(), { once: true })
+        existing.addEventListener(
+          'error',
+          () => {
+            googleScriptPromise = null
+            reject(new Error('Google script failed to load.'))
+          },
+          { once: true }
+        )
+        return
+      }
+
+      const script = document.createElement('script')
+      script.src = GOOGLE_SCRIPT_SRC
+      script.async = true
+      script.defer = true
+      script.onload = () => resolve()
+      script.onerror = () => {
+        googleScriptPromise = null
+        script.remove()
+        reject(new Error('Google script failed to load.'))
+      }
+      document.head.appendChild(script)
+    })
+  }
+
+  return googleScriptPromise
+}
+
+// Use probes only when the login response, profile, and token have no role.
+// A 403 or an error on a probe means "not that role". It is not a login failure.
+async function probeUserRole() {
+  try {
+    await apiRequest('/admin/dashboard/overview', { method: 'GET' })
+    return 'admin'
+  } catch {
+    // Not an admin, or the probe failed. Continue to the next probe.
+  }
+
+  try {
+    const response = await apiRequest('/restaurants/mine', { method: 'GET' })
+    const data = unwrapEnvelope(response)
+    const restaurants = Array.isArray(data?.restaurants)
+      ? data.restaurants
+      : Array.isArray(data)
+        ? data
+        : []
+
+    if (restaurants.length > 0) {
+      return 'owner'
+    }
+  } catch {
+    // Not an owner, or the probe failed. Continue to the default role.
+  }
+
+  return 'customer'
+}
+
+function getLoginErrorMessage(err) {
+  const status = err?.status
+  const message = err?.message
+
+  if (status === 400) {
+    return message || 'Please check your email, mobile number, and password.'
+  }
+  if (status === 401) {
+    return message || 'Wrong email or mobile number, or wrong password. Please try again.'
+  }
+  if (status === 403) {
+    return message || 'This account is not available. Please contact support.'
+  }
+  if (status === 409) {
+    return message || 'This account already exists. Please sign in with your usual method.'
+  }
+  if (status === 429) {
+    return message || 'Too many attempts. Please wait a moment and try again.'
+  }
+  if (status >= 500) {
+    return 'The server is not responding right now. Please try again later.'
+  }
+  if (!status) {
+    if (message && err?.name !== 'TypeError') return message
+    return 'We could not reach the server. Check your connection and try again.'
+  }
+  return message || 'Login failed. Please try again.'
+}
+
+function getGoogleErrorMessage(err) {
+  const status = err?.status
+  const message = err?.message
+
+  if (status === 400) {
+    return message || 'Google sign-in failed. Please try again.'
+  }
+  if (status === 401) {
+    return message || 'Google sign-in was rejected. Please try again.'
+  }
+  if (status === 403) {
+    return message || 'This account is not allowed to sign in.'
+  }
+  if (status === 409) {
+    return (
+      message ||
+      'An account with this email already exists. Please sign in with your password.'
+    )
+  }
+  if (status === 429) {
+    return message || 'Too many attempts. Please wait a moment and try again.'
+  }
+  if (status >= 500) {
+    return 'The server is not responding right now. Please try again later.'
+  }
+  if (!status) {
+    if (message && err?.name !== 'TypeError') return message
+    return 'We could not reach the server. Check your connection and try again.'
+  }
+  return message || 'Google sign-in failed. Please try again.'
+}
 
 function SignInPage() {
   const navigate = useNavigate()
   const [identifier, setIdentifier] = useState('')
   const [password, setPassword] = useState('')
+  const [rememberDevice, setRememberDevice] = useState(false)
   const [loading, setLoading] = useState(false)
+  const [googleLoading, setGoogleLoading] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
-    const handleSubmit = async (e) => {
-  e.preventDefault()
+  const credentialHandledRef = useRef(false)
+  const credentialCallbackRef = useRef(null)
 
-  setError('')
-  setSuccess('')
-  setLoading(true)
+  const finishLogin = useCallback(
+    async (response) => {
+      const authData = unwrapEnvelope(response, 'Login failed. Please try again.')
 
-  try {
-    // Step 1: Login
-    const response = await login(identifier, password)
-
-    const authData = response.data ?? response
-
-    if (!authData.accessToken) {
-      throw new Error('Login failed: Access token is missing.')
-    }
-
-    // Step 2: Store tokens
-    sessionStorage.setItem('accessToken', authData.accessToken)
-
-    if (authData.csrfToken) {
-      sessionStorage.setItem('csrfToken', authData.csrfToken)
-    }
-
-    // Step 3: Check Admin capability
-    try {
-      await apiRequest('/admin/dashboard/overview')
-
-      // Admin access granted
-      navigate('/admin/dashboard')
-      return
-
-    } catch (error) {
-      if (error.status !== 403) {
-        throw error
+      if (!authData?.accessToken) {
+        throw new Error('Login failed: the server did not return a session. Please try again.')
       }
-    }
 
-    // Step 4: Check Owner capability
-    try {
-      await apiRequest('/restaurants/mine')
+      // Store tokens
+      sessionStorage.setItem('accessToken', authData.accessToken)
 
-      // Owner access granted
-      navigate('/owner/dashboard')
-      return
-
-    } catch (error) {
-      if (error.status !== 403) {
-        throw error
+      if (authData.csrfToken) {
+        sessionStorage.setItem('csrfToken', authData.csrfToken)
       }
+
+      // Read the user directly from the login response. Use the profile only as a fallback.
+      let user = authData.user
+
+      if (!user) {
+        try {
+          const profile = await getCurrentUser()
+          user = profile?.user ?? profile ?? null
+        } catch {
+          user = null
+        }
+      }
+
+      // Role order: response user.role, then JWT payload hint, then probes.
+      let role = normalizeRole(user?.role) || getRoleFromAccessToken()
+
+      if (!role) {
+        role = await probeUserRole()
+      }
+
+      // Store the resolved role with the user so the Navbar does not probe again.
+      storeUser(
+        {
+          ...(user || {}),
+          role,
+        },
+        rememberDevice
+      )
+
+      if (role === 'admin') {
+        navigate('/admin/dashboard', { replace: true })
+        return
+      }
+
+      if (role === 'owner') {
+        navigate('/owner/dashboard', { replace: true })
+        return
+      }
+
+      // Customer or any other non-privileged role goes to the home page.
+      navigate('/', { replace: true })
+    },
+    [navigate, rememberDevice]
+  )
+
+  const handleGoogleCredential = useCallback(
+    async (credentialResponse) => {
+      credentialHandledRef.current = true
+
+      const idToken = credentialResponse?.credential
+
+      if (!idToken) {
+        setGoogleLoading(false)
+        setError('Google sign-in failed. Please try again.')
+        return
+      }
+
+      try {
+        const authData = await googleLogin(idToken)
+        await finishLogin(authData)
+      } catch (err) {
+        if (isAccountUnavailableError(err)) {
+          clearAuth()
+        }
+        setError(getGoogleErrorMessage(err))
+      } finally {
+        setGoogleLoading(false)
+      }
+    },
+    [finishLogin]
+  )
+
+  useEffect(() => {
+    credentialCallbackRef.current = handleGoogleCredential
+  }, [handleGoogleCredential])
+
+  useEffect(() => {
+    return () => {
+      window.google?.accounts?.id?.cancel?.()
     }
+  }, [])
 
-    // Step 5: Default Customer
-    navigate('/')
+  const handleSubmit = async (e) => {
+    e.preventDefault()
 
-  } catch (err) {
-    setError(err.message || 'Login failed. Please try again.')
-  } finally {
-    setLoading(false)
+    setError('')
+    setSuccess('')
+    setLoading(true)
+
+    try {
+      // Step 1: Login
+      const response = await login(identifier, password)
+      await finishLogin(response)
+    } catch (err) {
+      if ([400, 401, 403, 409, 429].includes(err?.status)) {
+        console.error('Login failed:', err.status, err.message)
+      }
+      if (isAccountUnavailableError(err)) {
+        clearAuth()
+      }
+      setError(getLoginErrorMessage(err))
+    } finally {
+      setLoading(false)
+    }
   }
-}
+
+  const handleGoogleClick = async () => {
+    setError('')
+    setSuccess('')
+
+    if (!GOOGLE_CLIENT_ID) {
+      setError(
+        'Google sign-in is not configured. Add VITE_GOOGLE_CLIENT_ID to the frontend environment.'
+      )
+      return
+    }
+
+    setGoogleLoading(true)
+    credentialHandledRef.current = false
+
+    try {
+      await loadGoogleIdentityScript()
+
+      window.google.accounts.id.initialize({
+        client_id: GOOGLE_CLIENT_ID,
+        callback: (response) => credentialCallbackRef.current?.(response),
+        auto_select: false,
+        cancel_on_tap_outside: true,
+      })
+
+      window.google.accounts.id.prompt((notification) => {
+        if (credentialHandledRef.current) {
+          return
+        }
+
+        if (notification.isNotDisplayed()) {
+          setGoogleLoading(false)
+          setError(
+            'Google sign-in could not open. Please try again or sign in with your email and password.'
+          )
+          return
+        }
+
+        if (
+          notification.isSkippedMoment() ||
+          (notification.isDismissedMoment() &&
+            notification.getDismissedReason() !== 'credential_returned')
+        ) {
+          setGoogleLoading(false)
+          setError('Google sign-in was cancelled.')
+        }
+      })
+    } catch {
+      setGoogleLoading(false)
+      setError(
+        'Could not load Google sign-in. Check your connection and try again.'
+      )
+    }
+  }
+
   return (
     <div className="signin-page">
 
@@ -88,9 +347,9 @@ function SignInPage() {
         </div>
 
         <div className="signin-card">
-<div className="signin-logo">
-  <img src={logo} alt="Fill the Tank Logo" />
-</div>
+          <div className="signin-logo">
+            <img src={logo} alt="Fill the Tank Logo" />
+          </div>
           <h1>Welcome Back!</h1>
 
           <p>
@@ -98,16 +357,16 @@ function SignInPage() {
           </p>
 
           {error && (
-  <div className="alert alert-danger" role="alert">
-    {error}
-  </div>
-)}
+            <div className="alert alert-danger" role="alert">
+              {error}
+            </div>
+          )}
 
-{success && (
-  <div className="alert alert-success" role="alert">
-    {success}
-  </div>
-)}
+          {success && (
+            <div className="alert alert-success" role="alert">
+              {success}
+            </div>
+          )}
 
           <form onSubmit={handleSubmit}>
 
@@ -132,10 +391,15 @@ function SignInPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
-           />
+            />
             <div className="signin-options">
               <label>
-                <input type="checkbox" />
+                <input
+                  type="checkbox"
+                  name="rememberDevice"
+                  checked={rememberDevice}
+                  onChange={(e) => setRememberDevice(e.target.checked)}
+                />
                 Remember this device
               </label>
 
@@ -144,9 +408,10 @@ function SignInPage() {
 
             <button
               type="submit"
-               className="signin-button"
-               disabled={loading} >
-             {loading ? 'Signing In...' : 'Sign In'}
+              className="signin-button"
+              disabled={loading || googleLoading}
+            >
+              {loading ? 'Signing In...' : 'Sign In'}
             </button>
 
           </form>
@@ -155,14 +420,19 @@ function SignInPage() {
             Or continue with
           </div>
 
-          <button type="button" className="google-button">
+          <button
+            type="button"
+            className="google-button"
+            onClick={handleGoogleClick}
+            disabled={googleLoading || loading}
+          >
             <span className="google-icon">G</span>
-                Continue with Google
+            {googleLoading ? 'Signing In with Google...' : 'Continue with Google'}
           </button>
 
           <div className="create-account">
             Don't have an account?
-            <a href="#create-account"> Create Account</a>
+            <Link to="/signup"> Create Account</Link>
           </div>
 
         </div>

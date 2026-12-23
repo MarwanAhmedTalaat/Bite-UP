@@ -42,7 +42,7 @@ export default function ForgotPasswordPage() {
       const response = await sendResetCode(cleanEmail)
 
       setInfoMessage(
-        response?.data?.message ||
+        response?.message ||
         'If an account exists with this email, a reset code has been sent.'
       )
 

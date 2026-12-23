@@ -1,3 +1,8 @@
+.site-navbar {
+  position: relative;
+  z-index: 1040;
+}
+
 .signup-nav-btn {
   background-color: #D63384;
   color: white !important;
@@ -5,10 +10,152 @@
   padding: 10px 20px;
   font-weight: 600;
   text-decoration: none;
-  transition: 0.3s ease;
+  transition: background-color 0.25s ease, transform 0.25s ease, box-shadow 0.25s ease;
 }
 
 .signup-nav-btn:hover {
   background-color: #B8256D;
   color: white !important;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 16px rgba(214, 51, 132, 0.22);
+}
+
+/* Nav links with a sliding underline */
+.site-navbar .nav-underline {
+  position: relative;
+  font-weight: 500;
+  transition: color 0.25s ease;
+}
+
+.site-navbar .nav-underline::after {
+  content: '';
+  position: absolute;
+  left: 0.5rem;
+  right: 0.5rem;
+  bottom: 0.15rem;
+  height: 2px;
+  border-radius: 2px;
+  background-color: #8b1e3f;
+  transform: scaleX(0);
+  transform-origin: left center;
+  transition: transform 0.25s ease;
+}
+
+.site-navbar .nav-underline:hover,
+.site-navbar .nav-underline.active {
+  color: #8b1e3f;
+}
+
+.site-navbar .nav-underline:hover::after,
+.site-navbar .nav-underline.active::after {
+  transform: scaleX(1);
+}
+
+/* Avatar control */
+.navbar-avatar-btn {
+  transition: transform 0.2s ease;
+}
+
+.navbar-avatar-btn:hover,
+.navbar-avatar-btn:focus-visible {
+  transform: scale(1.05);
+}
+
+.navbar-avatar {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 2px solid #f0dce6;
+}
+
+.navbar-avatar-initials {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #8b1e3f;
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 0.9rem;
+  border-color: #f0dce6;
+}
+
+/* Avatar dropdown */
+.navbar-user-menu {
+  min-width: 210px;
+  z-index: 1050;
+  transform-origin: top right;
+  animation: navbarMenuIn 0.18s ease-out both;
+}
+
+.navbar-user-menu .dropdown-item {
+  transition: background-color 0.2s ease, padding-left 0.2s ease;
+}
+
+.navbar-user-menu .dropdown-item:hover,
+.navbar-user-menu .dropdown-item:focus {
+  background-color: #fce8ed;
+  color: #8b1e3f;
+  padding-left: 1.25rem;
+}
+
+@keyframes navbarMenuIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.96);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* Mobile drawer transition */
+@media (max-width: 991.98px) {
+  .site-navbar .navbar-drawer {
+    display: flex !important;
+    flex-direction: column;
+    max-height: 0;
+    opacity: 0;
+    overflow: hidden;
+    padding-top: 0;
+    padding-bottom: 0;
+    transition: max-height 0.3s ease, opacity 0.25s ease, padding 0.25s ease;
+  }
+
+  .site-navbar .navbar-drawer.drawer-open {
+    max-height: 640px;
+    opacity: 1;
+    padding-top: 0.75rem;
+    padding-bottom: 0.5rem;
+  }
+
+  .site-navbar .navbar-drawer .navbar-nav {
+    margin-bottom: 0.75rem !important;
+  }
+
+  .site-navbar .navbar-actions {
+    flex-wrap: wrap;
+    padding-bottom: 0.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .site-navbar .nav-link,
+  .site-navbar .nav-underline::after,
+  .signup-nav-btn,
+  .navbar-avatar-btn,
+  .navbar-user-menu,
+  .navbar-user-menu .dropdown-item,
+  .site-navbar .navbar-drawer {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  .signup-nav-btn:hover,
+  .navbar-avatar-btn:hover,
+  .navbar-avatar-btn:focus-visible {
+    transform: none;
+  }
 }

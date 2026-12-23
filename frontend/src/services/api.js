@@ -4,6 +4,106 @@ const API_BASE_URL =
 
 let refreshPromise = null
 
+const AUTH_USER_KEY = 'authUser'
+const AUTH_ENDPOINTS = new Set([
+  '/auth/login',
+  '/auth/google',
+  '/auth/register',
+  '/auth/refresh',
+  '/auth/logout',
+  '/auth/forgot-password',
+  '/auth/verify-reset-otp',
+  '/auth/reset-password',
+])
+
+function notifyAuthChange() {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('authchange'))
+  }
+}
+
+export function normalizeRole(role) {
+  const value = String(role || '').trim().toLowerCase()
+  if (value === 'admin' || value === 'owner' || value === 'customer') {
+    return value
+  }
+  return ''
+}
+
+// Decode a JWT payload on the client as a role hint only. The server still enforces access.
+export function decodeAccessToken(token) {
+  if (typeof token !== 'string') return null
+
+  const parts = token.split('.')
+  if (parts.length < 2) return null
+
+  try {
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+    const padded = base64.padEnd(Math.ceil(base64.length / 4) * 4, '=')
+    const payload = JSON.parse(atob(padded))
+
+    if (!payload || typeof payload !== 'object') return null
+
+    if (typeof payload.exp === 'number' && payload.exp * 1000 < Date.now()) {
+      return null
+    }
+
+    return payload
+  } catch {
+    return null
+  }
+}
+
+// Read the role hint from the current access token, if one exists.
+export function getRoleFromAccessToken() {
+  const token = sessionStorage.getItem('accessToken')
+  const payload = decodeAccessToken(token)
+  if (!payload) return ''
+  return normalizeRole(payload.role ?? payload.user?.role)
+}
+
+// True only for a 403 that says the account itself is disabled, inactive, or deleted.
+export function isAccountUnavailableError(error) {
+  if (error?.status !== 403) return false
+
+  const message = String(error?.message || '').toLowerCase()
+  return /disabled|inactive|deleted|unavailable|suspended|blocked|banned|not available/.test(
+    message
+  )
+}
+
+export function getStoredUser() {
+  try {
+    const raw =
+      sessionStorage.getItem(AUTH_USER_KEY) ||
+      localStorage.getItem(AUTH_USER_KEY)
+    return raw ? JSON.parse(raw) : null
+  } catch {
+    return null
+  }
+}
+
+export function storeUser(user, remember) {
+  const keepInLocalStorage =
+    remember === undefined
+      ? Boolean(localStorage.getItem(AUTH_USER_KEY))
+      : Boolean(remember)
+
+  sessionStorage.removeItem(AUTH_USER_KEY)
+  localStorage.removeItem(AUTH_USER_KEY)
+
+  if (user) {
+    const raw = JSON.stringify(user)
+    if (keepInLocalStorage) {
+      localStorage.setItem(AUTH_USER_KEY, raw)
+    } else {
+      sessionStorage.setItem(AUTH_USER_KEY, raw)
+    }
+  }
+
+  notifyAuthChange()
+}
+
 export function unwrapEnvelope(response, fallbackMessage = 'Request failed.') {
   if (!response) return null
 
@@ -27,6 +127,9 @@ async function parseResponse(response) {
 export function clearAuth() {
   sessionStorage.removeItem('accessToken')
   sessionStorage.removeItem('csrfToken')
+  sessionStorage.removeItem(AUTH_USER_KEY)
+  localStorage.removeItem(AUTH_USER_KEY)
+  notifyAuthChange()
 }
 
 async function refreshAccessToken() {
@@ -100,9 +203,15 @@ export async function apiRequest(endpoint, options = {}) {
   let accessToken = sessionStorage.getItem('accessToken')
   let response = await makeRequest(accessToken)
 
-  if (response.status === 401 && accessToken && endpoint !== '/auth/refresh') {
-    accessToken = await refreshAccessToken()
-    response = await makeRequest(accessToken)
+  const canRefresh = !AUTH_ENDPOINTS.has(endpoint)
+
+  if (response.status === 401 && canRefresh) {
+    try {
+      accessToken = await refreshAccessToken()
+      response = await makeRequest(accessToken)
+    } catch {
+      // Keep the original 401 response when the session cannot be refreshed.
+    }
   }
 
   const data = await parseResponse(response)

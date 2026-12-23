@@ -115,6 +115,9 @@ async function handleCheckout() {
     setSuccessMessage(
       `Order placed successfully! Order ID: ${order._id}`
     )
+    navigate(`/restaurants/${restaurant._id}/orders/${order._id}/confirmation`, {
+      state: { order, restaurantId: restaurant._id },
+    })
   } catch (err) {
     setError(err.message || 'Checkout failed')
   } finally {
