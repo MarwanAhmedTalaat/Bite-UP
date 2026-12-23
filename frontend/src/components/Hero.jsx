@@ -1,5 +1,22 @@
+import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import './Hero.css'
- function Hero() {
+
+function Hero() {
+  const navigate = useNavigate()
+  const [query, setQuery] = useState('')
+
+  function handleSubmit(event) {
+    event.preventDefault()
+
+    const trimmed = query.trim()
+    if (trimmed) {
+      navigate(`/restaurants?q=${encodeURIComponent(trimmed)}`)
+    } else {
+      navigate('/restaurants')
+    }
+  }
+
   return (
     <section className="hero-section">
       <div className="container">
@@ -8,7 +25,7 @@ import './Hero.css'
           {/* Hero Content */}
           <div className="col-lg-7">
             <span className="hero-badge">
-              Student Dining & Local Favorites • New Nubaria
+              Student Dining &amp; Local Favorites • New Nubaria City
             </span>
 
             <h1 className="hero-title">
@@ -19,26 +36,29 @@ import './Hero.css'
 
             <p className="hero-description">
               Simple, student-friendly local food discovery with Fill the Tank
-              across New Nubaria and West Nubaria.
+              across New Nubaria City and West Nubaria.
             </p>
 
             {/* Search Bar */}
-            <div className="hero-search">
+            <form className="hero-search" onSubmit={handleSubmit} role="search">
               <input
                 type="text"
                 placeholder="Search by restaurant name or food category"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                aria-label="Search restaurants"
               />
 
-              <button type="button">
+              <button type="submit">
                 Search
               </button>
-            </div>
+            </form>
 
             {/* Buttons */}
             <div className="hero-buttons">
-              <a href="#restaurants" className="btn btn-primary">
+              <Link to="/restaurants" className="btn btn-primary">
                 Explore Restaurants
-              </a>
+              </Link>
 
               <a href="#categories" className="btn btn-outline-secondary">
                 Browse Categories

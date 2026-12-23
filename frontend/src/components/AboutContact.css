@@ -1,0 +1,254 @@
+.about-section {
+  padding: 64px 0;
+  background-color: #fffaf8;
+}
+
+.about-grid {
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  gap: 36px;
+  align-items: center;
+}
+
+.about-eyebrow,
+.contact-eyebrow {
+  display: inline-block;
+  color: #d63384;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+  margin-bottom: 10px;
+}
+
+.about-copy h2,
+.contact-info h2 {
+  font-size: 32px;
+  font-weight: 800;
+  color: #29212a;
+  margin-bottom: 14px;
+}
+
+.about-copy p,
+.contact-info p {
+  color: #6b5e65;
+  font-size: 15px;
+  line-height: 1.75;
+  margin-bottom: 12px;
+}
+
+.about-actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-top: 18px;
+}
+
+.about-primary-btn,
+.about-secondary-btn {
+  display: inline-block;
+  padding: 11px 22px;
+  border-radius: 8px;
+  font-weight: 600;
+  font-size: 14px;
+  text-decoration: none;
+  transition: background-color 0.25s ease, color 0.25s ease, transform 0.25s ease;
+}
+
+.about-primary-btn {
+  background-color: #8b1e3f;
+  color: #fff;
+}
+
+.about-primary-btn:hover {
+  background-color: #6f1732;
+  color: #fff;
+  transform: translateY(-1px);
+}
+
+.about-secondary-btn {
+  background-color: #fce8ed;
+  color: #8b1e3f;
+}
+
+.about-secondary-btn:hover {
+  background-color: #f6d5df;
+  color: #6f1732;
+}
+
+.about-highlights {
+  display: grid;
+  gap: 14px;
+}
+
+.about-highlight-card {
+  background-color: #fff;
+  border: 1px solid #f0e2dc;
+  border-radius: 14px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.about-highlight-card strong {
+  color: #8b1e3f;
+  font-size: 15px;
+}
+
+.about-highlight-card span {
+  color: #6b5e65;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.contact-section {
+  padding: 64px 0 72px;
+  background-color: #fdf6f2;
+}
+
+.contact-grid {
+  display: grid;
+  grid-template-columns: 0.9fr 1.1fr;
+  gap: 36px;
+  align-items: start;
+}
+
+.contact-info-list {
+  list-style: none;
+  padding: 0;
+  margin: 18px 0 0;
+  display: grid;
+  gap: 12px;
+}
+
+.contact-info-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background-color: #fff;
+  border: 1px solid #f0e2dc;
+  border-radius: 12px;
+  padding: 12px 16px;
+}
+
+.contact-info-list strong {
+  color: #8b1e3f;
+  font-size: 13px;
+}
+
+.contact-info-list span {
+  color: #6b5e65;
+  font-size: 14px;
+}
+
+.contact-form {
+  background-color: #fff;
+  border: 1px solid #f0e2dc;
+  border-radius: 16px;
+  padding: 24px;
+  box-shadow: 0 6px 22px rgba(139, 30, 63, 0.06);
+}
+
+.contact-form h3 {
+  font-size: 20px;
+  font-weight: 700;
+  color: #29212a;
+  margin-bottom: 16px;
+}
+
+.contact-feedback {
+  background-color: #e3f3eb;
+  color: #1f6b45;
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-size: 13px;
+  margin-bottom: 14px;
+}
+
+.contact-field {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 14px;
+}
+
+.contact-field label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #3a2a30;
+  margin-bottom: 6px;
+}
+
+.contact-field input,
+.contact-field textarea {
+  border: 1px solid #e8dcd6;
+  background-color: #fffaf8;
+  border-radius: 8px;
+  padding: 11px 14px;
+  font-size: 14px;
+  outline: none;
+  resize: vertical;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.contact-field input:focus,
+.contact-field textarea:focus {
+  border-color: #d77991;
+  box-shadow: 0 0 0 3px rgba(215, 121, 145, 0.15);
+}
+
+.contact-error {
+  color: #b02a37;
+  font-size: 12px;
+  margin-top: 5px;
+}
+
+.contact-submit-btn {
+  background-color: #8b1e3f;
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  padding: 12px 24px;
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background-color 0.25s ease, transform 0.25s ease;
+}
+
+.contact-submit-btn:hover:not(:disabled) {
+  background-color: #6f1732;
+  transform: translateY(-1px);
+}
+
+.contact-submit-btn:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
+}
+
+@media (max-width: 768px) {
+  .about-section,
+  .contact-section {
+    padding: 44px 0;
+  }
+
+  .about-grid,
+  .contact-grid {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .about-primary-btn,
+  .about-secondary-btn,
+  .contact-submit-btn,
+  .contact-field input,
+  .contact-field textarea {
+    transition: none;
+  }
+
+  .about-primary-btn:hover,
+  .about-secondary-btn:hover,
+  .contact-submit-btn:hover:not(:disabled) {
+    transform: none;
+  }
+}

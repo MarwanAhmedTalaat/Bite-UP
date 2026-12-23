@@ -113,6 +113,9 @@ export default function CartPage() {
       setSuccessMessage(
         `Order placed successfully! Order ID: ${order._id}`
       )
+      navigate(`/restaurants/${restaurantId}/orders/${order._id}/confirmation`, {
+        state: { order, restaurantId },
+      })
     } catch (err) {
       setError(err.message || 'Checkout failed')
     } finally {

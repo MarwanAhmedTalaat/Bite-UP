@@ -10,6 +10,8 @@ import AdminDashboard from './pages/AdminDashboard'
 import OrderConfirmationPage from './pages/OrderConfirmationPage'
 import ForgotPasswordPage from './pages/ForgotPasswordPage'
 import CartPage from './pages/CartPage'
+import AboutContactPage from './pages/AboutContactPage'
+import RestaurantApplicationPage from './pages/RestaurantApplicationPage'
 
 function App() {
   return (
@@ -17,6 +19,10 @@ function App() {
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/restaurants" element={<RestaurantsPage />} />
+        <Route path="/about" element={<AboutContactPage section="about" />} />
+        <Route path="/contact" element={<AboutContactPage section="contact" />} />
+        <Route path="/partner-with-us" element={<RestaurantApplicationPage />} />
+        <Route path="/owner/activate" element={<RestaurantApplicationPage />} />
         <Route path="/signin" element={<SignInPage />} />
         <Route path="/signup" element={<SignUpPage />} />
         <Route path="/profile" element={<CustomerProfilePage />} />

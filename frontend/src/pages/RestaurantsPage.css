@@ -227,3 +227,28 @@
   font-size: 14px;
   margin: 0;
 }
+.restaurants-empty {
+  background: #ffffff;
+  border: 1px dashed #eee2dd;
+  border-radius: 12px;
+  padding: 40px 20px;
+  text-align: center;
+  color: #777;
+}
+.restaurants-empty button {
+  margin-top: 12px;
+  background-color: #d77991;
+  color: white;
+  border: none;
+  padding: 10px 20px;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.3s;
+}
+.restaurants-empty button:hover {
+  background-color: #bd5e78;
+}
+.restaurants-count-actions {
+  flex-wrap: wrap;
+}

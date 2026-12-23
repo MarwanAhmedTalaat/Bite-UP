@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import './StudentFuel.css'
 
 function StudentFuel() {
@@ -17,13 +18,13 @@ return (
 
         <p>
           Explore our complete list of local restaurants
-          in New Nubariya City.
+          in New Nubaria City.
         </p>
       </div>
 
-      <a href="/restaurants" className="student-fuel-button">
+      <Link to="/restaurants" className="student-fuel-button">
         Explore Restaurants
-      </a>
+      </Link>
 
     </div>
   </div>

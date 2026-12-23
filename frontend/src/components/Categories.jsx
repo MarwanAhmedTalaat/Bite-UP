@@ -1,14 +1,15 @@
+import { Link } from 'react-router-dom'
 import './Categories.css'
 
 const categories = [
-  { icon: '🥩', name: 'Kebda & Sausage' },
-  { icon: '🌯', name: 'Shawarma' },
-  { icon: '🍔', name: 'Burgers' },
-  { icon: '🍗', name: 'Chicken' },
-  { icon: '🍕', name: 'Pizza' },
-  { icon: '🍲', name: 'Koshary & Egyptian Food' },
-  { icon: '🍟', name: 'Fast Food' },
-  { icon: '🍽️', name: 'All Restaurants' },
+  { icon: '🥩', name: 'Kebda & Sandwiches', filter: 'Kebda & Sandwiches' },
+  { icon: '🌯', name: 'Shawarma', filter: 'Shawarma' },
+  { icon: '🍔', name: 'Burgers', filter: 'Burgers' },
+  { icon: '🍗', name: 'Chicken', filter: 'Chicken' },
+  { icon: '🍕', name: 'Pizza', filter: 'Pizza' },
+  { icon: '🍲', name: 'Koshary & Egyptian Food', filter: 'Koshary' },
+  { icon: '🍟', name: 'Fast Food', filter: 'Fast Food' },
+  { icon: '🍽️', name: 'All Restaurants', filter: '' },
 ]
 
 function Categories() {
@@ -25,17 +26,23 @@ function Categories() {
         </div>
 
         <div className="row g-4">
-          {categories.map((category, index) => (
-            <div className="col-6 col-md-4 col-lg-3" key={index}>
-              <div className="category-card">
-                <div className="category-icon">
-                  {category.icon}
-                </div>
+          {categories.map((category) => {
+            const to = category.filter
+              ? `/restaurants?category=${encodeURIComponent(category.filter)}`
+              : '/restaurants'
 
-                <h5>{category.name}</h5>
+            return (
+              <div className="col-6 col-md-4 col-lg-3" key={category.name}>
+                <Link to={to} className="category-card">
+                  <div className="category-icon">
+                    {category.icon}
+                  </div>
+
+                  <h5>{category.name}</h5>
+                </Link>
               </div>
-            </div>
-          ))}
+            )
+          })}
         </div>
 
       </div>
