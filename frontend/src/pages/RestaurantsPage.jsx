@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import Navbar from '../components/layout/Navbar'
 import Footer from '../components/layout/Footer'
+import FoodImage from '../components/FoodImage'
 import { getRestaurants } from '../services/restaurantService'
+import { getRestaurantImage } from '../utils/foodAssets'
 import './RestaurantsPage.css'
 
 const CATEGORY_OPTIONS = [
@@ -34,17 +36,6 @@ const SORT_OPTIONS = [
   { value: 'za', label: 'Sort: Name Z-A' },
   { value: 'open', label: 'Sort: Open First' },
 ]
-
-const CATEGORY_ICONS = {
-  'Kebda & Sandwiches': '🥩',
-  Shawarma: '🌯',
-  Burgers: '🍔',
-  Chicken: '🍗',
-  Pizza: '🍕',
-  Koshary: '🍲',
-  'Fast Food': '🍟',
-  Seafood: '🦐',
-}
 
 function normalizeText(value) {
   return String(value ?? '').trim()
@@ -112,6 +103,12 @@ function decorateRestaurant(restaurant) {
     area: getRestaurantArea(restaurant),
     isOpen: typeof restaurant?.isOpen === 'boolean' ? restaurant.isOpen : null,
     prepTime: normalizeText(restaurant?.prepTime),
+    image: getRestaurantImage(restaurant, {
+      name,
+      category,
+      description,
+      tags,
+    }),
   }
 }
 
@@ -406,18 +403,12 @@ function RestaurantsPage() {
                   <div className="listing-card">
 
                     <div className="listing-image">
-                      <span>
-                        {restaurant.raw?.icon ||
-                          CATEGORY_ICONS[restaurant.category] ||
-                          CATEGORY_ICONS[
-                            Object.keys(CATEGORY_ICONS).find((key) =>
-                              restaurant.category
-                                .toLowerCase()
-                                .includes(key.toLowerCase())
-                            )
-                          ] ||
-                          '🍽️'}
-                      </span>
+                      <FoodImage
+                        src={restaurant.image.src}
+                        fallback={restaurant.image.fallback}
+                        alt={restaurant.name || 'Restaurant'}
+                        loading="lazy"
+                      />
                       <small>{restaurant.district}</small>
                     </div>
 

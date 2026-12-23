@@ -1,15 +1,56 @@
 import { Link } from 'react-router-dom'
+import { CATEGORY_IMAGES } from '../utils/foodAssets'
 import './Categories.css'
 
 const categories = [
-  { icon: '🥩', name: 'Kebda & Sandwiches', filter: 'Kebda & Sandwiches' },
-  { icon: '🌯', name: 'Shawarma', filter: 'Shawarma' },
-  { icon: '🍔', name: 'Burgers', filter: 'Burgers' },
-  { icon: '🍗', name: 'Chicken', filter: 'Chicken' },
-  { icon: '🍕', name: 'Pizza', filter: 'Pizza' },
-  { icon: '🍲', name: 'Koshary & Egyptian Food', filter: 'Koshary' },
-  { icon: '🍟', name: 'Fast Food', filter: 'Fast Food' },
-  { icon: '🍽️', name: 'All Restaurants', filter: '' },
+  {
+    icon: '🥩',
+    name: 'Kebda & Sandwiches',
+    filter: 'Kebda & Sandwiches',
+    image: CATEGORY_IMAGES['Kebda & Sandwiches'],
+  },
+  {
+    icon: '🌯',
+    name: 'Shawarma',
+    filter: 'Shawarma',
+    image: CATEGORY_IMAGES.Shawarma,
+  },
+  {
+    icon: '🍔',
+    name: 'Burgers',
+    filter: 'Burgers',
+    image: CATEGORY_IMAGES.Burgers,
+  },
+  {
+    icon: '🍗',
+    name: 'Chicken',
+    filter: 'Chicken',
+    image: CATEGORY_IMAGES.Chicken,
+  },
+  {
+    icon: '🍕',
+    name: 'Pizza',
+    filter: 'Pizza',
+    image: CATEGORY_IMAGES.Pizza,
+  },
+  {
+    icon: '🍲',
+    name: 'Koshary & Egyptian Food',
+    filter: 'Koshary',
+    image: CATEGORY_IMAGES['Koshary & Egyptian Food'],
+  },
+  {
+    icon: '🍟',
+    name: 'Fast Food',
+    filter: 'Fast Food',
+    image: CATEGORY_IMAGES['Fast Food'],
+  },
+  {
+    icon: '🍽️',
+    name: 'All Restaurants',
+    filter: '',
+    image: CATEGORY_IMAGES['All Restaurants'],
+  },
 ]
 
 function Categories() {
@@ -34,11 +75,22 @@ function Categories() {
             return (
               <div className="col-6 col-md-4 col-lg-3" key={category.name}>
                 <Link to={to} className="category-card">
-                  <div className="category-icon">
-                    {category.icon}
+                  <div className="category-image">
+                    <img
+                      src={category.image}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                    />
                   </div>
 
-                  <h5>{category.name}</h5>
+                  <div className="category-body">
+                    <span className="category-icon" aria-hidden="true">
+                      {category.icon}
+                    </span>
+
+                    <h5>{category.name}</h5>
+                  </div>
                 </Link>
               </div>
             )

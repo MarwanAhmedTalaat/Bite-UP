@@ -34,6 +34,8 @@
 /* Restaurant Card */
 .restaurant-card {
   height: 100%;
+  display: flex;
+  flex-direction: column;
   background-color: #FFFFFF;
   border: 1px solid #F8D7E8;
   border-radius: 16px;
@@ -49,23 +51,34 @@
 
 /* Restaurant Image */
 .restaurant-image {
-  height: 190px;
+  width: 100%;
+  aspect-ratio: 16 / 10;
   background: linear-gradient(135deg, #FCE4EF, #FFF0F6);
-  display: flex;
-  justify-content: center;
-  align-items: center;
+  overflow: hidden;
 }
 
-.restaurant-image span {
-  font-size: 65px;
+.restaurant-image img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  transition: transform 0.45s ease;
+}
+
+.restaurant-card:hover .restaurant-image img {
+  transform: scale(1.06);
 }
 
 /* Restaurant Information */
 .restaurant-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
   padding: 22px;
 }
 
 .restaurant-category {
+  align-self: flex-start;
   display: inline-block;
   color: #bd5e78;
   background-color: #FCE4EF;
@@ -93,12 +106,16 @@
 
 /* View Restaurant Button */
 .restaurant-button {
+  display: block;
   width: 100%;
+  margin-top: auto;
   padding: 11px;
   background-color: #bd5e78;
   color: #FFFFFF;
   border: none;
   border-radius: 8px;
+  text-align: center;
+  text-decoration: none;
   font-size: 14px;
   font-weight: 600;
   cursor: pointer;
@@ -107,6 +124,7 @@
 
 .restaurant-button:hover {
   background-color: #B8466A;
+  color: #FFFFFF;
 }
 
 /* Responsive */

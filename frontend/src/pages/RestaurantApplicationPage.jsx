@@ -90,6 +90,12 @@ function getErrorMessage(error) {
   const status = error?.status
   const message = normalizeText(error?.message)
 
+  // Upload errors already include the HTTP status, storage error code/message,
+  // or network/CORS reason. Show them as they are.
+  if (error?.upload) {
+    return message || 'The file upload failed.'
+  }
+
   if (status === 400) {
     return (
       message ||
@@ -518,6 +524,7 @@ function RestaurantApplicationPage() {
   const [draftExpired, setDraftExpired] = useState(false)
   const [creatingDraft, setCreatingDraft] = useState(false)
   const [deletingDraft, setDeletingDraft] = useState(false)
+  const [deletingApplicationId, setDeletingApplicationId] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [confirmation, setConfirmation] = useState(null)
 
@@ -526,6 +533,7 @@ function RestaurantApplicationPage() {
   const [appsError, setAppsError] = useState('')
 
   const signedInEmail = normalizeText(profile?.email || accountUser?.email).toLowerCase()
+  const hasSignedInEmail = isSignedIn && signedInEmail.length > 0
 
   const loadMyApplications = useCallback(async () => {
     setAppsLoading(true)
@@ -534,6 +542,11 @@ function RestaurantApplicationPage() {
       const list = await getMyApplications()
       setMyApplications(Array.isArray(list) ? list : [])
     } catch (error) {
+      if (error?.status === 409) {
+        setPageNotice(
+          'An open application already exists for this email. Open it from My Applications or delete the old draft.'
+        )
+      }
       setAppsError(getErrorMessage(error))
     } finally {
       setAppsLoading(false)
@@ -673,14 +686,22 @@ function RestaurantApplicationPage() {
 
       updateDocument(doc.localId, { status: 'uploaded', progress: 100 })
     } catch (error) {
+      const failureMessage = getErrorMessage(error)
+
+      console.error(
+        `Upload failed for "${doc.originalName}":`,
+        failureMessage,
+        error?.details || error
+      )
+
       updateDocument(doc.localId, {
         status: 'failed',
-        error: getErrorMessage(error),
+        error: failureMessage,
       })
 
       if (isDraftExpiredError(error)) {
         setDraftExpired(true)
-        setPageError(getErrorMessage(error))
+        setPageError(failureMessage)
         clearDraftToken(currentApplicationId)
       }
     }
@@ -778,6 +799,16 @@ function RestaurantApplicationPage() {
         loadMyApplications()
       }
     } catch (error) {
+      if (
+        error?.status === 409 &&
+        /already exists/i.test(normalizeText(error?.message))
+      ) {
+        await loadExistingDraftForConflict(form.email)
+        if (isSignedIn) {
+          loadMyApplications()
+        }
+        return
+      }
       setPageError(getErrorMessage(error))
       if (isDraftExpiredError(error)) {
         setDraftExpired(true)
@@ -856,15 +887,198 @@ function RestaurantApplicationPage() {
     setPageNotice('')
     setDocumentError('')
     setDocuments((current) =>
-      current.map((doc) => ({
-        ...doc,
-        status: 'pending_upload',
-        progress: 0,
-        error: '',
-        documentId: '',
-      }))
+      current
+        .filter((doc) => doc.file)
+        .map((doc) => ({
+          ...doc,
+          status: 'pending_upload',
+          progress: 0,
+          error: '',
+          documentId: '',
+        }))
     )
     setStep('documents')
+  }
+
+  // Load a saved draft from the server into the active form state.
+  function applyDraftToState(application, notice = '') {
+    const id = String(application?._id ?? application?.applicationId ?? '')
+    const applicant = application?.applicant || {}
+    const restaurant = application?.restaurant || {}
+    const address = restaurant?.address || {}
+    const serverDocuments = Array.isArray(application?.documents)
+      ? application.documents
+      : []
+
+    const loadedDocuments = serverDocuments.map((doc, index) => {
+      const uploaded =
+        doc?.status === 'uploaded' || Boolean(doc?.uploadedAt)
+      return {
+        localId: `server-${id}-${doc?._id ?? index}`,
+        kind: doc?.kind || 'business_document',
+        file: null,
+        originalName: doc?.originalName || 'Document',
+        contentType: doc?.contentType || '',
+        sizeBytes: Number(doc?.sizeBytes) || 0,
+        status: uploaded ? 'uploaded' : 'pending_upload',
+        progress: uploaded ? 100 : 0,
+        error: '',
+        documentId: String(doc?._id ?? doc?.id ?? doc?.documentId ?? ''),
+      }
+    })
+
+    setForm({
+      firstName: applicant.firstName || '',
+      lastName: applicant.lastName || '',
+      email: applicant.email || signedInEmail || '',
+      phone: applicant.phone || '',
+      restaurantName: restaurant.name || '',
+      description: restaurant.description || '',
+      contactPhone: restaurant.contactPhone || '',
+      district: address.district || '',
+      street: address.street || '',
+      building: address.building || '',
+      landmark: address.landmark || '',
+      latitude:
+        address.latitude === undefined || address.latitude === null
+          ? ''
+          : String(address.latitude),
+      longitude:
+        address.longitude === undefined || address.longitude === null
+          ? ''
+          : String(address.longitude),
+    })
+    setErrors({})
+    setDocuments(loadedDocuments)
+    setDocumentError('')
+    setPageError('')
+    setConfirmation(null)
+    setDraftExpired(false)
+    setApplicationId(id)
+    setDraftToken('')
+    setPageNotice(
+      notice ||
+        'Your saved draft is loaded. Check the details and upload any missing files before you submit.'
+    )
+
+    const readyToSubmit =
+      loadedDocuments.length > 0 &&
+      loadedDocuments.every((doc) => doc.status === 'uploaded')
+    setStep(readyToSubmit ? 'review' : 'documents')
+  }
+
+  async function loadExistingDraftForConflict(email) {
+    if (!isSignedIn) {
+      setPageNotice(
+        'An open application already exists for this email. Sign in with this email to open the draft, or wait for the old draft to expire.'
+      )
+      return
+    }
+
+    try {
+      const apps = await getMyApplications()
+      const list = Array.isArray(apps) ? apps : []
+      setMyApplications(list)
+      const targetEmail = normalizeText(email).toLowerCase()
+      const draft = list.find((app) => {
+        const status = String(app?.status || '').toLowerCase()
+        if (status !== 'draft') return false
+        const appEmail = normalizeText(app?.applicant?.email).toLowerCase()
+        return !targetEmail || !appEmail || appEmail === targetEmail
+      })
+
+      if (draft) {
+        applyDraftToState(
+          draft,
+          'An open application already exists for this email. Your saved draft is loaded below.'
+        )
+        return
+      }
+
+      setPageNotice(
+        'An open application already exists for this email, but it is not in your applications list. Refresh My Applications or delete the old draft.'
+      )
+    } catch (error) {
+      setPageError(getErrorMessage(error))
+    }
+  }
+
+  function handleContinueDraft(application) {
+    applyDraftToState(application)
+  }
+
+  async function handleDeleteApplicationDraft(application) {
+    const targetId = String(application?._id ?? application?.applicationId ?? '')
+    if (!targetId) return
+
+    if (!window.confirm('Delete this draft application and its uploaded files?')) {
+      return
+    }
+
+    setDeletingApplicationId(targetId)
+    setPageError('')
+    setPageNotice('')
+
+    try {
+      await deleteDraftApplication(targetId, {
+        authenticated: true,
+        draftToken: getDraftToken(targetId),
+      })
+      if (String(applicationId) === targetId) {
+        setApplicationId('')
+        setDraftToken('')
+        setDraftExpired(false)
+        setDocuments([])
+        setDocumentError('')
+        setStep('details')
+      }
+      setPageNotice('Draft deleted.')
+      loadMyApplications()
+    } catch (error) {
+      if (error?.status === 404) {
+        if (String(applicationId) === targetId) {
+          setApplicationId('')
+          setDraftToken('')
+          setDocuments([])
+        }
+        setPageNotice('This draft no longer exists.')
+        loadMyApplications()
+      } else {
+        setPageError(getErrorMessage(error))
+      }
+    } finally {
+      setDeletingApplicationId('')
+    }
+  }
+
+  async function handleAttachDraftFile(doc, event) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file || !doc.documentId || !applicationId) return
+
+    const fileError = validateDocumentFile(doc.kind, file)
+    if (fileError) {
+      updateDocument(doc.localId, { error: fileError })
+      return
+    }
+
+    if (doc.contentType && file.type !== doc.contentType) {
+      updateDocument(doc.localId, {
+        error: `Choose the same file type you used before (${doc.contentType}).`,
+      })
+      return
+    }
+
+    if (doc.sizeBytes && file.size !== doc.sizeBytes) {
+      updateDocument(doc.localId, {
+        error: 'Choose the same file you used before. The file size must match the draft.',
+      })
+      return
+    }
+
+    const nextDoc = { ...doc, file, error: '' }
+    updateDocument(doc.localId, { file, error: '' })
+    await uploadSingleDocument(applicationId, nextDoc, draftToken)
   }
 
   async function handleSubmitApplication() {
@@ -1025,7 +1239,7 @@ function RestaurantApplicationPage() {
                     <div className="application-card">
                       <h2>Applicant Details</h2>
 
-                      {isSignedIn && (
+                      {hasSignedInEmail && (
                         <p className="text-muted small">
                           You are signed in. The application email must match your
                           account email.
@@ -1071,9 +1285,14 @@ function RestaurantApplicationPage() {
                             type="email"
                             value={form.email}
                             onChange={handleFieldChange}
-                            disabled={isSignedIn}
+                            readOnly={hasSignedInEmail}
                             autoComplete="email"
                           />
+                          {hasSignedInEmail && (
+                            <small className="text-muted">
+                              Locked to your signed-in account email.
+                            </small>
+                          )}
                           {errors.email && (
                             <span className="application-error">{errors.email}</span>
                           )}
@@ -1315,7 +1534,7 @@ function RestaurantApplicationPage() {
                                   : STATUS_LABELS[doc.status]}
                               </span>
 
-                              {doc.status === 'failed' && doc.documentId && (
+                              {doc.status === 'failed' && doc.documentId && doc.file && (
                                 <button
                                   type="button"
                                   className="application-secondary-btn"
@@ -1325,6 +1544,23 @@ function RestaurantApplicationPage() {
                                   Retry
                                 </button>
                               )}
+
+                              {applicationId &&
+                                doc.documentId &&
+                                !doc.file &&
+                                doc.status !== 'uploading' &&
+                                doc.status !== 'uploaded' && (
+                                  <label className="application-secondary-btn mb-0">
+                                    {doc.status === 'failed' ? 'Choose File Again' : 'Choose File'}
+                                    <input
+                                      type="file"
+                                      hidden
+                                      accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                                      disabled={anyUploading}
+                                      onChange={(event) => handleAttachDraftFile(doc, event)}
+                                    />
+                                  </label>
+                                )}
 
                               {!applicationId && doc.status !== 'uploading' && (
                                 <button
@@ -1370,7 +1606,7 @@ function RestaurantApplicationPage() {
                             type="button"
                             className="application-primary-btn"
                             onClick={() => setStep('review')}
-                            disabled={anyUploading || creatingDraft}
+                            disabled={anyUploading || creatingDraft || !allUploaded}
                           >
                             Continue to Review
                           </button>
@@ -1538,7 +1774,31 @@ function RestaurantApplicationPage() {
                                 </p>
                               )}
                             </div>
-                            <span className={`status-badge ${status}`}>{status}</span>
+                            <div className="d-flex align-items-center gap-2 flex-wrap">
+                              <span className={`status-badge ${status}`}>{status}</span>
+                              {status === 'draft' && (
+                                <>
+                                  <button
+                                    type="button"
+                                    className="application-primary-btn"
+                                    onClick={() => handleContinueDraft(application)}
+                                    disabled={Boolean(deletingApplicationId)}
+                                  >
+                                    Continue / Review
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="application-danger-btn"
+                                    onClick={() => handleDeleteApplicationDraft(application)}
+                                    disabled={Boolean(deletingApplicationId)}
+                                  >
+                                    {deletingApplicationId === String(application?._id)
+                                      ? 'Deleting...'
+                                      : 'Delete Draft'}
+                                  </button>
+                                </>
+                              )}
+                            </div>
                           </li>
                         )
                       })}

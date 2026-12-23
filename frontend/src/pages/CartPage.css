@@ -71,6 +71,30 @@
   border-bottom: 1px solid #f2e9e5;
 }
 
+.cart-item-main {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: 1;
+  min-width: 0;
+}
+
+.cart-item-thumb {
+  width: 64px;
+  height: 64px;
+  border-radius: 12px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: #fff0f6;
+}
+
+.cart-item-thumb img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
 .cart-item-card:last-child {
   border-bottom: none;
 }

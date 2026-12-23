@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import Navbar from '../components/layout/Navbar'
 import Footer from '../components/layout/Footer'
 import logo from '../assets/logo.jpg'
@@ -151,13 +151,20 @@ function getGoogleErrorMessage(err) {
 
 function SignInPage() {
   const navigate = useNavigate()
-  const [identifier, setIdentifier] = useState('')
+  const location = useLocation()
+  const [identifier, setIdentifier] = useState(
+    () => location.state?.registeredEmail || ''
+  )
   const [password, setPassword] = useState('')
   const [rememberDevice, setRememberDevice] = useState(false)
   const [loading, setLoading] = useState(false)
   const [googleLoading, setGoogleLoading] = useState(false)
   const [error, setError] = useState('')
-  const [success, setSuccess] = useState('')
+  const [success, setSuccess] = useState(() =>
+    location.state?.signupSuccess
+      ? 'Account created successfully! Please sign in.'
+      : ''
+  )
   const credentialHandledRef = useRef(false)
   const credentialCallbackRef = useRef(null)
 

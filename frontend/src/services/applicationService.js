@@ -121,6 +121,91 @@ export async function presignDocumentUpload({
   return unwrapEnvelope(response, 'Could not prepare the document upload.')
 }
 
+// Headers the browser controls, or that must never go to the storage host.
+const FORBIDDEN_UPLOAD_HEADERS = new Set([
+  'authorization',
+  'cookie',
+  'cookie2',
+  'host',
+  'content-length',
+  'connection',
+  'keep-alive',
+  'transfer-encoding',
+  'upgrade',
+  'via',
+  'te',
+  'trailer',
+  'proxy-authorization',
+  'proxy-authenticate',
+  'accept-charset',
+  'accept-encoding',
+  'access-control-request-headers',
+  'access-control-request-method',
+  'date',
+  'dnt',
+  'expect',
+  'origin',
+  'referer',
+  'user-agent',
+  'x-http-method',
+  'x-http-method-override',
+])
+
+function parseStorageError(responseText) {
+  const text = String(responseText || '').trim()
+  if (!text) return { code: '', message: '' }
+
+  try {
+    const data = JSON.parse(text)
+
+    if (typeof data === 'string') return { code: '', message: data }
+
+    const nestedError =
+      data?.error && typeof data.error === 'object' ? data.error : null
+    const code =
+      data?.Code ||
+      data?.code ||
+      data?.errorCode ||
+      nestedError?.code ||
+      (typeof data?.error === 'string' ? data.error : '') ||
+      ''
+    const message =
+      data?.Message ||
+      data?.message ||
+      nestedError?.message ||
+      (typeof data?.error === 'string' ? data?.message || '' : '') ||
+      ''
+
+    return { code: String(code), message: String(message) }
+  } catch {
+    // Not JSON. S3 and R2 usually return an XML error body.
+  }
+
+  const codeMatch = text.match(/<Code>([^<]+)<\/Code>/i)
+  const messageMatch = text.match(/<Message>([^<]+)<\/Message>/i)
+
+  return {
+    code: codeMatch ? codeMatch[1].trim() : '',
+    message: messageMatch ? messageMatch[1].trim() : '',
+  }
+}
+
+function buildUploadError({ status, statusText, responseText, code, message, network }) {
+  const error = new Error(message)
+  error.upload = true
+  error.status = status
+  error.code = code || ''
+  error.details = {
+    status,
+    statusText: statusText || '',
+    code: code || '',
+    message: message || '',
+    response: String(responseText || '').slice(0, 500),
+    ...(network ? { network: true } : {}),
+  }
+  return error
+}
+
 // Upload the raw file to S3 with the exact presigned headers.
 // No Authorization header and no cookies are sent.
 export function uploadFileToS3(presigned, file, onProgress) {
@@ -132,17 +217,56 @@ export function uploadFileToS3(presigned, file, onProgress) {
 
     const xhr = new XMLHttpRequest()
     xhr.open('PUT', presigned.url)
+    // Never attach cookies or credentials to the storage request.
+    xhr.withCredentials = false
 
-    const headers = presigned.headers || {}
-    Object.entries(headers).forEach(([key, value]) => {
+    const fileContentType = String(file?.type || '').trim()
+    const presignedHeaders =
+      presigned.headers && typeof presigned.headers === 'object'
+        ? presigned.headers
+        : {}
+
+    // Only use headers from the presign response. Drop headers the browser
+    // forbids and never send Authorization. Keep Content-Type aligned with the
+    // file type that was used to create and presign the document.
+    let hasContentType = false
+
+    Object.entries(presignedHeaders).forEach(([key, value]) => {
       if (value === undefined || value === null) return
-      if (key.toLowerCase() === 'authorization') return
+
+      const lower = key.toLowerCase()
+
+      if (FORBIDDEN_UPLOAD_HEADERS.has(lower)) {
+        if (lower !== 'content-length') {
+          console.warn(`Skipped upload header "${key}" (not allowed by the browser).`)
+        }
+        return
+      }
+
+      let headerValue = String(value)
+      if (lower === 'content-type') {
+        hasContentType = true
+        if (fileContentType) headerValue = fileContentType
+      }
+
       try {
-        xhr.setRequestHeader(key, String(value))
-      } catch {
-        // The browser sets Content-Length itself from the file size.
+        xhr.setRequestHeader(key, headerValue)
+      } catch (err) {
+        console.warn(
+          `Could not set upload header "${key}": ${err?.message || err}`
+        )
       }
     })
+
+    if (fileContentType && !hasContentType) {
+      try {
+        xhr.setRequestHeader('Content-Type', fileContentType)
+      } catch (err) {
+        console.warn(
+          `Could not set upload Content-Type: ${err?.message || err}`
+        )
+      }
+    }
 
     if (xhr.upload && typeof onProgress === 'function') {
       xhr.upload.onprogress = (event) => {
@@ -155,22 +279,53 @@ export function uploadFileToS3(presigned, file, onProgress) {
     xhr.onload = () => {
       if (xhr.status >= 200 && xhr.status < 300) {
         resolve()
-      } else {
-        reject(
-          buildError(
-            { message: `The file upload failed with status ${xhr.status}.` },
-            xhr.status
-          )
-        )
+        return
       }
+
+      const storageError = parseStorageError(xhr.responseText)
+      const codePart = storageError.code ? ` [${storageError.code}]` : ''
+      const reason =
+        storageError.message ||
+        xhr.statusText ||
+        'No error message from the storage service.'
+
+      reject(
+        buildUploadError({
+          status: xhr.status,
+          statusText: xhr.statusText,
+          responseText: xhr.responseText,
+          code: storageError.code,
+          message: `Upload failed (HTTP ${xhr.status})${codePart}: ${reason}`,
+        })
+      )
     }
 
     xhr.onerror = () => {
-      reject(new Error('The file upload failed. Check your connection and try again.'))
+      const offline =
+        typeof navigator !== 'undefined' && navigator.onLine === false
+      const message = offline
+        ? 'Upload failed: you appear to be offline. Check your connection and try again.'
+        : 'Upload failed: network or CORS error (HTTP status 0). Check the storage bucket CORS rules and your connection.'
+
+      reject(
+        buildUploadError({
+          status: 0,
+          statusText: xhr.statusText,
+          responseText: xhr.responseText,
+          message,
+          network: true,
+        })
+      )
     }
 
     xhr.onabort = () => {
-      reject(new Error('The file upload was cancelled.'))
+      reject(
+        buildUploadError({
+          status: 0,
+          statusText: 'aborted',
+          message: 'Upload was cancelled.',
+        })
+      )
     }
 
     xhr.send(file)
@@ -231,4 +386,79 @@ export async function resendOwnerActivation({ email }) {
   })
 
   return unwrapEnvelope(response, 'Could not resend the activation email.')
+}
+
+// Admin review helpers. Backend routes live under /restaurant-applications/admin.
+const ADMIN_APPLICATION_STATUSES = ['pending', 'approved', 'rejected']
+
+export async function listAdminApplications({
+  status = '',
+  page = 1,
+  limit = 20,
+} = {}) {
+  const search = new URLSearchParams()
+  const statusValue = String(status || '').toLowerCase()
+
+  if (ADMIN_APPLICATION_STATUSES.includes(statusValue)) {
+    search.set('status', statusValue)
+  }
+  if (page) search.set('page', String(page))
+  if (limit) search.set('limit', String(limit))
+
+  const query = search.toString()
+  const response = await apiRequest(
+    `/restaurant-applications/admin${query ? `?${query}` : ''}`,
+    {
+      method: 'GET',
+    }
+  )
+
+  return unwrapEnvelope(response, 'Could not load applications.')?.applications || []
+}
+
+export async function getAdminApplication(applicationId) {
+  const response = await apiRequest(
+    `/restaurant-applications/admin/${encodeURIComponent(applicationId)}`,
+    {
+      method: 'GET',
+    }
+  )
+
+  return unwrapEnvelope(response, 'Could not load the application.')?.application || null
+}
+
+export async function getAdminApplicationDocumentUrl(applicationId, documentId) {
+  const response = await apiRequest(
+    `/restaurant-applications/admin/${encodeURIComponent(
+      applicationId
+    )}/documents/${encodeURIComponent(documentId)}/download-url`,
+    {
+      method: 'POST',
+    }
+  )
+
+  return unwrapEnvelope(response, 'Could not create the document link.')
+}
+
+export async function approveAdminApplication(applicationId) {
+  const response = await apiRequest(
+    `/restaurant-applications/admin/${encodeURIComponent(applicationId)}/approve`,
+    {
+      method: 'POST',
+    }
+  )
+
+  return unwrapEnvelope(response, 'Could not approve the application.')
+}
+
+export async function rejectAdminApplication(applicationId, reason) {
+  const response = await apiRequest(
+    `/restaurant-applications/admin/${encodeURIComponent(applicationId)}/reject`,
+    {
+      method: 'POST',
+      body: JSON.stringify({ reason }),
+    }
+  )
+
+  return unwrapEnvelope(response, 'Could not reject the application.')?.application || null
 }
