@@ -332,6 +332,29 @@
   padding: 5px 0;
 }
 
+.order-item-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.order-item-thumb {
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: #f4eee9;
+}
+
+.order-item-thumb img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
 .order-item-qty {
   font-weight: 700;
   color: #8b1e3f;

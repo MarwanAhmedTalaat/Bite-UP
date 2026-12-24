@@ -9,6 +9,8 @@ import {
   createOrder,
 } from '../services/restaurantService'
 
+import FoodImage from '../components/FoodImage'
+import { getMenuItemImage } from '../utils/foodAssets'
 import './CartPage.css'
 
 const formatEGP = (cents) =>
@@ -171,24 +173,38 @@ export default function CartPage() {
 
           <section className="cart-items" aria-label="Cart items">
 
-            {cart.items.map((item) => (
+            {cart.items.map((item) => {
+              const image = getMenuItemImage(item)
+
+              return (
               <article
                 key={item.itemId}
                 className="cart-item-card"
               >
 
-                <div className="item-info">
-                  <h2>{item.name}</h2>
+                <div className="cart-item-main">
+                  <div className="cart-item-thumb">
+                    <FoodImage
+                      src={image.src}
+                      fallback={image.fallback}
+                      alt={item.name || 'Cart item'}
+                      loading="lazy"
+                    />
+                  </div>
 
-                  <p>
-                    {formatEGP(item.unitFinalPriceCents)} per item
-                  </p>
+                  <div className="item-info">
+                    <h2>{item.name}</h2>
 
-                  {item.unitDiscountCents > 0 && (
-                    <small>
-                      Discount: {formatEGP(item.unitDiscountCents)}
-                    </small>
-                  )}
+                    <p>
+                      {formatEGP(item.unitFinalPriceCents)} per item
+                    </p>
+
+                    {item.unitDiscountCents > 0 && (
+                      <small>
+                        Discount: {formatEGP(item.unitDiscountCents)}
+                      </small>
+                    )}
+                  </div>
                 </div>
 
                 <div className="item-controls">
@@ -247,7 +263,8 @@ export default function CartPage() {
                 </div>
 
               </article>
-            ))}
+              )
+            })}
 
           </section>
 

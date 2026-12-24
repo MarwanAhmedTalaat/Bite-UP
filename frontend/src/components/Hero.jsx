@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import { HERO_IMAGE } from '../utils/foodAssets'
 import './Hero.css'
 
 function Hero() {
@@ -68,8 +69,15 @@ function Hero() {
 
           {/* Hero Image */}
           <div className="col-lg-5">
-            <div className="hero-image-placeholder">
-              <span>Food Image</span>
+            <div className="hero-image-frame">
+              <img
+                src={HERO_IMAGE}
+                alt="Fresh local meals from Fill the Tank"
+                className="hero-image"
+                loading="eager"
+                decoding="async"
+              />
+              <span className="hero-image-badge">Fresh local favorites</span>
             </div>
           </div>
 

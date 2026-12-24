@@ -187,6 +187,9 @@
 }
 
 .food-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
   background: white;
   border: 1px solid #eee3e9;
   border-radius: 16px;
@@ -200,15 +203,28 @@
 }
 
 .food-image {
-  height: 170px;
+  width: 100%;
+  aspect-ratio: 4 / 3;
   background: #fff0f6;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 65px;
+  overflow: hidden;
+}
+
+.food-image img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  transition: transform 0.4s ease;
+}
+
+.food-card:hover .food-image img {
+  transform: scale(1.05);
 }
 
 .food-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
   padding: 20px;
 }
 
@@ -236,7 +252,9 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-top: 18px;
+  gap: 12px;
+  margin-top: auto;
+  padding-top: 18px;
 }
 
 .food-card-bottom strong {
@@ -321,10 +339,31 @@
 /* Cart Items */
 .cart-item {
   display: flex;
-  justify-content: space-between;
   align-items: center;
+  gap: 12px;
   padding: 17px 0;
   border-bottom: 1px solid #f1e8ed;
+}
+
+.cart-item-thumb {
+  width: 54px;
+  height: 54px;
+  border-radius: 10px;
+  overflow: hidden;
+  flex-shrink: 0;
+  background: #fff0f6;
+}
+
+.cart-item-thumb img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+}
+
+.cart-item-info {
+  flex: 1;
+  min-width: 0;
 }
 
 .cart-item-info h4 {
@@ -566,13 +605,20 @@
 }
 
 .restaurant-hero::after {
-  content: "🍽️";
+  content: "";
   position: absolute;
-  right: 65px;
-  top: 50%;
-  transform: translateY(-50%);
-  font-size: 115px;
-  opacity: 0.12;
+  inset: 0;
+  background-image: linear-gradient(
+      100deg,
+      rgba(255, 240, 246, 0.97) 0%,
+      rgba(252, 228, 239, 0.92) 40%,
+      rgba(60, 24, 40, 0.55) 100%
+    ),
+    var(--restaurant-hero-image, none);
+  background-size: cover;
+  background-position: center;
+  z-index: 0;
+  pointer-events: none;
 }
 
 .restaurant-hero-info {

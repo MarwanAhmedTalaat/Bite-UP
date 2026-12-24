@@ -154,7 +154,14 @@ async function refreshAccessToken() {
       const data = await parseResponse(response)
 
       if (!response.ok) {
-        throw new Error(data?.message || 'Token refresh failed.')
+        const error = new Error(data?.message || 'Token refresh failed.')
+        error.status = response.status
+        error.data = data
+        error.isAuthRejected =
+          response.status === 400 ||
+          response.status === 401 ||
+          response.status === 403
+        throw error
       }
 
       const authData = data?.data ?? data
@@ -171,7 +178,11 @@ async function refreshAccessToken() {
 
       return authData.accessToken
     } catch (error) {
-      clearAuth()
+      // Clear stored auth only when the server rejects the refresh itself.
+      // Network errors and 5xx responses must not wipe the local session.
+      if (error?.isAuthRejected) {
+        clearAuth()
+      }
       throw error
     } finally {
       refreshPromise = null

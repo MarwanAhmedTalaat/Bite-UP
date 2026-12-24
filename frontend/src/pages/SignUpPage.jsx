@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { register } from '../services/authService'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import Navbar from '../components/layout/Navbar'
 import Footer from '../components/layout/Footer'
 import logo from '../assets/logo.jpg'
@@ -8,6 +8,7 @@ import logo from '../assets/logo.jpg'
 import './SignUpPage.css'
 
 function SignUpPage() {
+  const navigate = useNavigate()
   const [firstName, setFirstName] = useState('')
   const [lastName, setLastName] = useState('')
   const [email, setEmail] = useState('')
@@ -16,13 +17,11 @@ function SignUpPage() {
   const [acceptedTerms, setAcceptedTerms] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
-  const [success, setSuccess] = useState('')
 
   const handleSubmit = async (e) => {
   e.preventDefault();
 
   setError('');
-  setSuccess('');
 
   // Check password length
   if (password.length < 8) {
@@ -53,7 +52,7 @@ if (firstName.trim().length < 2 || lastName.trim().length < 2) {
   password,
 });
 
-    setSuccess('Account created successfully! You can now sign in.');
+    navigate('/signin', { state: { registeredEmail: email.trim(), signupSuccess: true } })
 
   } catch (err) {
     setError(err.message || 'Something went wrong. Please try again.');
@@ -82,12 +81,6 @@ if (firstName.trim().length < 2 || lastName.trim().length < 2) {
             {error && (
   <div className="alert alert-danger" role="alert">
     {error}
-  </div>
-)}
-
-{success && (
-  <div className="alert alert-success" role="alert">
-    {success}
   </div>
 )}
 

@@ -13,6 +13,13 @@ import {
   markNotificationRead,
   markAllNotificationsRead,
 } from '../services/adminService'
+import {
+  listAdminApplications,
+  getAdminApplication,
+  getAdminApplicationDocumentUrl,
+  approveAdminApplication,
+  rejectAdminApplication,
+} from '../services/applicationService'
 import './AdminDashboard.css'
 
 function formatNumber(value) {
@@ -202,6 +209,11 @@ const TAB_META = {
     description:
       'Review platform orders, issues, and totals. Customer personal data is not shown.',
   },
+  applications: {
+    title: 'Applications / Partner Requests',
+    description:
+      'Review submitted restaurant applications, check uploaded documents, and approve or reject them.',
+  },
 }
 
 function AdminDashboard() {
@@ -278,6 +290,23 @@ function AdminDashboard() {
   const [notifAllBusy, setNotifAllBusy] = useState(false)
   const [notifOpen, setNotifOpen] = useState(false)
   const [notifReloadKey, setNotifReloadKey] = useState(0)
+
+  // Applications
+  const [applications, setApplications] = useState([])
+  const [applicationStatusFilter, setApplicationStatusFilter] = useState('pending')
+  const [applicationsLoading, setApplicationsLoading] = useState(false)
+  const [applicationsError, setApplicationsError] = useState('')
+  const [applicationsReloadKey, setApplicationsReloadKey] = useState(0)
+  const [pendingApplicationsCount, setPendingApplicationsCount] = useState(0)
+  const [pendingCountReloadKey, setPendingCountReloadKey] = useState(0)
+  const [applicationDetail, setApplicationDetail] = useState(null)
+  const [applicationDetailLoading, setApplicationDetailLoading] = useState(false)
+  const [applicationActionBusyId, setApplicationActionBusyId] = useState('')
+  const [applicationActionError, setApplicationActionError] = useState('')
+  const [applicationActionNotice, setApplicationActionNotice] = useState('')
+  const [rejectTargetId, setRejectTargetId] = useState('')
+  const [rejectReason, setRejectReason] = useState('')
+  const [documentBusyKey, setDocumentBusyKey] = useState('')
 
   // Access check + overview
   useEffect(() => {
@@ -535,6 +564,68 @@ function AdminDashboard() {
     }
   }, [accessState, activeTab, orderFilters, orderReloadKey])
 
+  // Pending applications count for overview and navigation badge
+  useEffect(() => {
+    if (accessState !== 'granted') return
+
+    let active = true
+
+    async function loadPendingCount() {
+      try {
+        const list = await listAdminApplications({ status: 'pending', page: 1, limit: 100 })
+        if (active) {
+          setPendingApplicationsCount(Array.isArray(list) ? list.length : 0)
+        }
+      } catch {
+        if (active) setPendingApplicationsCount(0)
+      }
+    }
+
+    loadPendingCount()
+
+    return () => {
+      active = false
+    }
+  }, [accessState, pendingCountReloadKey])
+
+  // Applications list
+  useEffect(() => {
+    if (accessState !== 'granted' || activeTab !== 'applications') return
+
+    let active = true
+
+    async function loadApplications() {
+      setApplicationsLoading(true)
+      setApplicationsError('')
+
+      try {
+        const list = await listAdminApplications({
+          status: applicationStatusFilter,
+          page: 1,
+          limit: 50,
+        })
+        if (!active) return
+        setApplications(Array.isArray(list) ? list : [])
+      } catch (error) {
+        if (!active) return
+        if (error?.status === 401) {
+          setAccessState('unauthenticated')
+          setAccessError('Your session expired. Sign in again.')
+          return
+        }
+        setApplicationsError(describeError(error, 'Could not load applications.'))
+      } finally {
+        if (active) setApplicationsLoading(false)
+      }
+    }
+
+    loadApplications()
+
+    return () => {
+      active = false
+    }
+  }, [accessState, activeTab, applicationStatusFilter, applicationsReloadKey])
+
   function clearActionState() {
     setSuspendReason('')
     setActionError('')
@@ -586,6 +677,167 @@ function AdminDashboard() {
     window.setTimeout(() => {
       document.getElementById('admin-directory')?.scrollIntoView({ behavior: 'smooth' })
     }, 0)
+  }
+
+  function handleShowApplications() {
+    setApplicationActionError('')
+    setApplicationActionNotice('')
+    setActiveTab('applications')
+    setApplicationStatusFilter('pending')
+  }
+
+  async function refreshAfterApplicationChange() {
+    setApplicationsReloadKey((value) => value + 1)
+    setPendingCountReloadKey((value) => value + 1)
+
+    try {
+      const [overviewData, listData] = await Promise.all([
+        getAdminOverview(),
+        getAdminRestaurants(buildListParams(filters, limit)),
+      ])
+
+      setOverview(overviewData)
+
+      const list = Array.isArray(listData?.restaurants) ? listData.restaurants : []
+      setRestaurants(list)
+      if (listData?.pagination) setPagination(listData.pagination)
+      setSelectedRestaurant((current) => {
+        if (!current) return list[0] || null
+        return list.find((item) => item._id === current._id) || list[0] || null
+      })
+    } catch (error) {
+      setApplicationActionError(
+        describeError(
+          error,
+          'Status changed, but the dashboard could not refresh. Reload to see the latest data.'
+        )
+      )
+    }
+  }
+
+  async function handleViewApplication(application) {
+    const id = application?._id
+    if (!id) return
+
+    if (applicationDetail?._id === id) {
+      setApplicationDetail(null)
+      return
+    }
+
+    setApplicationDetailLoading(true)
+    setApplicationActionError('')
+
+    try {
+      const detail = await getAdminApplication(id)
+      setApplicationDetail(detail)
+    } catch (error) {
+      setApplicationActionError(
+        describeError(error, 'Could not load application details.')
+      )
+    } finally {
+      setApplicationDetailLoading(false)
+    }
+  }
+
+  async function handleApproveApplication(application) {
+    const id = application?._id
+    if (!id || applicationActionBusyId) return
+
+    const name = application.restaurant?.name || 'this application'
+    if (!window.confirm(`Approve ${name}? This creates the restaurant and owner account.`)) {
+      return
+    }
+
+    setApplicationActionBusyId(id)
+    setApplicationActionError('')
+    setApplicationActionNotice('')
+
+    try {
+      const result = await approveAdminApplication(id)
+      const emailStatus = result?.activationEmailStatus
+      setApplicationActionNotice(
+        emailStatus === 'retry_required'
+          ? 'Application approved. The restaurant was created, but the owner activation email needs a retry.'
+          : 'Application approved. The restaurant was created and owner onboarding started.'
+      )
+      if (applicationDetail?._id === id) setApplicationDetail(null)
+      await refreshAfterApplicationChange()
+    } catch (error) {
+      setApplicationActionError(
+        describeError(error, 'Could not approve the application.')
+      )
+    } finally {
+      setApplicationActionBusyId('')
+    }
+  }
+
+  function handleOpenReject(application) {
+    setRejectTargetId(application?._id || '')
+    setRejectReason('')
+    setApplicationActionError('')
+    setApplicationActionNotice('')
+  }
+
+  function handleCancelReject() {
+    setRejectTargetId('')
+    setRejectReason('')
+    setApplicationActionError('')
+  }
+
+  async function handleSubmitReject(event, applicationId) {
+    event.preventDefault()
+    const id = applicationId || rejectTargetId
+    if (!id || applicationActionBusyId) return
+
+    const reason = rejectReason.trim()
+    if (reason.length < 3 || reason.length > 500) {
+      setApplicationActionError('Rejection reason must be 3 to 500 characters.')
+      return
+    }
+
+    setApplicationActionBusyId(id)
+    setApplicationActionError('')
+    setApplicationActionNotice('')
+
+    try {
+      await rejectAdminApplication(id, reason)
+      setRejectTargetId('')
+      setRejectReason('')
+      setApplicationActionNotice('Application rejected.')
+      if (applicationDetail?._id === id) setApplicationDetail(null)
+      await refreshAfterApplicationChange()
+    } catch (error) {
+      setApplicationActionError(
+        describeError(error, 'Could not reject the application.')
+      )
+    } finally {
+      setApplicationActionBusyId('')
+    }
+  }
+
+  async function handleDownloadDocument(application, doc) {
+    const appId = application?._id
+    const documentId = doc?._id || doc?.documentId || doc?.id
+    if (!appId || !documentId) return
+
+    const key = `${appId}:${documentId}`
+    setDocumentBusyKey(key)
+    setApplicationActionError('')
+
+    try {
+      const data = await getAdminApplicationDocumentUrl(appId, documentId)
+      const url = data?.downloadUrl || data?.url
+      if (!url) {
+        throw new Error('The server did not return a document link.')
+      }
+      window.open(url, '_blank', 'noopener,noreferrer')
+    } catch (error) {
+      setApplicationActionError(
+        describeError(error, 'Could not create the document link.')
+      )
+    } finally {
+      setDocumentBusyKey('')
+    }
   }
 
   async function handleStatusAction(action) {
@@ -917,6 +1169,17 @@ function AdminDashboard() {
             Restaurants
             <span className="admin-nav-badge">
               {formatNumber(restaurantTotals.total)}
+            </span>
+          </button>
+          <button
+            type="button"
+            className={`admin-nav-item ${activeTab === 'applications' ? 'is-active' : ''}`}
+            aria-current={activeTab === 'applications' ? 'page' : undefined}
+            onClick={() => setActiveTab('applications')}
+          >
+            Applications
+            <span className="admin-nav-badge">
+              {formatNumber(pendingApplicationsCount)}
             </span>
           </button>
           <button
@@ -1255,6 +1518,31 @@ function AdminDashboard() {
                 onClick={handleShowPending}
               >
                 Show Pending Restaurants
+              </button>
+            </div>
+
+            <div className="admin-queue-banner">
+              <div className="admin-queue-left">
+                <span className="admin-queue-icon">📝</span>
+                <div>
+                  <strong>
+                    Partner Applications{' '}
+                    <span className="admin-queue-count">
+                      {formatNumber(pendingApplicationsCount)} Pending
+                    </span>
+                  </strong>
+                  <p>
+                    Submitted restaurant applications wait for review. Check
+                    documents, then approve or reject each request.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="admin-btn admin-btn-soft"
+                onClick={handleShowApplications}
+              >
+                Review Applications
               </button>
             </div>
           </>
@@ -2109,6 +2397,488 @@ function AdminDashboard() {
               </div>
             </div>
           </section>
+        )}
+
+        {activeTab === 'applications' && (
+          <>
+            {applicationDetail && (
+              <section
+                className="admin-directory-card"
+                aria-label="Application details"
+              >
+                <div className="admin-section-head">
+                  <div>
+                    <h2>Application Details</h2>
+                    <p>
+                      {applicationDetail.restaurant?.name || 'Restaurant application'}{' '}
+                      • {applicationDetail.applicant?.email || '—'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="admin-btn admin-btn-ghost"
+                    onClick={() => setApplicationDetail(null)}
+                  >
+                    Close
+                  </button>
+                </div>
+
+                <dl className="admin-record-list">
+                  <div>
+                    <dt>Application ID</dt>
+                    <dd>{applicationDetail._id || '—'}</dd>
+                  </div>
+                  <div>
+                    <dt>Applicant</dt>
+                    <dd>
+                      {[applicationDetail.applicant?.firstName, applicationDetail.applicant?.lastName]
+                        .filter(Boolean)
+                        .join(' ') || '—'}{' '}
+                      • {applicationDetail.applicant?.email || '—'} •{' '}
+                      {applicationDetail.applicant?.phone || '—'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Restaurant</dt>
+                    <dd>
+                      {applicationDetail.restaurant?.name || '—'} •{' '}
+                      {applicationDetail.restaurant?.contactPhone || '—'}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Description</dt>
+                    <dd>{applicationDetail.restaurant?.description || '—'}</dd>
+                  </div>
+                  <div>
+                    <dt>Address</dt>
+                    <dd>
+                      {formatFullAddress(applicationDetail.restaurant?.address)}{' '}
+                      ({applicationDetail.restaurant?.address?.city || 'New Nubaria City'})
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Status</dt>
+                    <dd>{formatLabel(applicationDetail.status || 'pending')}</dd>
+                  </div>
+                  <div>
+                    <dt>Submitted</dt>
+                    <dd>{formatDate(applicationDetail.submittedAt || applicationDetail.createdAt)}</dd>
+                  </div>
+                  {applicationDetail.rejectionReason && (
+                    <div>
+                      <dt>Rejection Reason</dt>
+                      <dd>{applicationDetail.rejectionReason}</dd>
+                    </div>
+                  )}
+                  {applicationDetail.restaurantId && (
+                    <div>
+                      <dt>Restaurant ID</dt>
+                      <dd>{applicationDetail.restaurantId}</dd>
+                    </div>
+                  )}
+                </dl>
+
+                <div className="admin-detail-section">
+                  <div className="admin-detail-section-head">
+                    <h3>Documents</h3>
+                    <span>
+                      {Array.isArray(applicationDetail.documents)
+                        ? applicationDetail.documents.length
+                        : 0}{' '}
+                      file(s)
+                    </span>
+                  </div>
+                  {Array.isArray(applicationDetail.documents) &&
+                    applicationDetail.documents.map((doc) => {
+                      const docId = doc?._id || doc?.documentId || doc?.id
+                      const docKey = `${applicationDetail._id}:${docId}`
+                      const uploaded =
+                        doc?.status === 'uploaded' || Boolean(doc?.uploadedAt)
+                      return (
+                        <div
+                          key={docId || doc?.originalName}
+                          style={{
+                            display: 'flex',
+                            flexWrap: 'wrap',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: '8px',
+                            marginBottom: '8px',
+                          }}
+                        >
+                          <div>
+                            <strong style={{ fontSize: '12px' }}>
+                              {formatLabel(doc?.kind)}: {doc?.originalName || 'Document'}
+                            </strong>
+                            <div className="admin-kpi-note">
+                              {doc?.contentType || '—'} •{' '}
+                              {doc?.sizeBytes
+                                ? `${(Number(doc.sizeBytes) / (1024 * 1024)).toFixed(2)} MB`
+                                : '—'}
+                            </div>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                            <StatusBadge tone={uploaded ? 'approved' : 'pending'}>
+                              {uploaded ? 'Uploaded' : formatLabel(doc?.status || 'pending upload')}
+                            </StatusBadge>
+                            <button
+                              type="button"
+                              className="admin-row-btn"
+                              disabled={!uploaded || !docId || documentBusyKey === docKey}
+                              onClick={() => handleDownloadDocument(applicationDetail, doc)}
+                            >
+                              {documentBusyKey === docKey ? 'Opening...' : 'Open Document'}
+                            </button>
+                          </div>
+                        </div>
+                      )
+                    })}
+                </div>
+              </section>
+            )}
+
+            <section
+              className="admin-directory-card"
+              aria-label="Partner applications"
+            >
+              <div className="admin-section-head">
+                <div>
+                  <h2>Partner Applications</h2>
+                  <p>
+                    Restaurant partner requests. Approving creates the restaurant
+                    and owner onboarding. Showing {formatNumber(applications.length)}{' '}
+                    request(s).
+                  </p>
+                </div>
+                <span className="admin-section-count">
+                  {formatNumber(pendingApplicationsCount)} pending
+                </span>
+              </div>
+
+              <div className="admin-filter-card admin-filter-card-inline">
+                <div className="admin-filter-controls">
+                  <label className="admin-filter-field">
+                    <span>Status</span>
+                    <select
+                      value={applicationStatusFilter}
+                      onChange={(event) => {
+                        setApplicationStatusFilter(event.target.value)
+                        setApplicationActionError('')
+                        setApplicationActionNotice('')
+                      }}
+                      aria-label="Filter applications by status"
+                    >
+                      <option value="pending">Pending</option>
+                      <option value="approved">Approved</option>
+                      <option value="rejected">Rejected</option>
+                      <option value="">All</option>
+                    </select>
+                  </label>
+
+                  <button
+                    type="button"
+                    className="admin-btn admin-btn-soft"
+                    disabled={applicationsLoading}
+                    onClick={() => setApplicationsReloadKey((value) => value + 1)}
+                  >
+                    {applicationsLoading ? 'Refreshing...' : 'Refresh'}
+                  </button>
+                </div>
+              </div>
+
+              {applicationsError && (
+                <div className="admin-error-box" role="alert">
+                  <span>{applicationsError}</span>
+                  <button
+                    type="button"
+                    className="admin-btn admin-btn-soft"
+                    onClick={() => setApplicationsReloadKey((value) => value + 1)}
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
+
+              {applicationActionError && (
+                <p className="admin-action-error" role="alert">
+                  {applicationActionError}
+                </p>
+              )}
+              {applicationActionNotice && (
+                <p className="admin-action-success" role="status">
+                  {applicationActionNotice}
+                </p>
+              )}
+
+              {applicationsLoading && applications.length === 0 && (
+                <p className="admin-table-message">Loading applications...</p>
+              )}
+
+              {!applicationsLoading &&
+                !applicationsError &&
+                applications.length === 0 && (
+                  <p className="admin-table-message">
+                    No applications found for this filter.
+                  </p>
+                )}
+
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                {applications.map((application) => {
+                  const id = application?._id
+                  const status = String(application?.status || 'pending')
+                  const applicantName =
+                    [application?.applicant?.firstName, application?.applicant?.lastName]
+                      .filter(Boolean)
+                      .join(' ') || '—'
+                  const address = application?.restaurant?.address || null
+                  const documents = Array.isArray(application?.documents)
+                    ? application.documents
+                    : []
+                  const busy = applicationActionBusyId === id
+                  const statusTone =
+                    status === 'approved'
+                      ? 'approved'
+                      : status === 'rejected'
+                        ? 'suspended'
+                        : 'pending'
+
+                  return (
+                    <article
+                      key={id}
+                      className="admin-detail-card"
+                      aria-label={`Application ${
+                        application?.restaurant?.name || id
+                      }`}
+                    >
+                      <div
+                        className="admin-detail-head"
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'flex-start',
+                          gap: '12px',
+                          flexWrap: 'wrap',
+                        }}
+                      >
+                        <div>
+                          <span className="admin-detail-eyebrow">
+                            Restaurant Application
+                          </span>
+                          <h2>{application?.restaurant?.name || 'Unnamed restaurant'}</h2>
+                        </div>
+                        <StatusBadge tone={statusTone}>
+                          {formatLabel(status)}
+                        </StatusBadge>
+                      </div>
+
+                      <dl className="admin-record-list">
+                        <div>
+                          <dt>Applicant</dt>
+                          <dd>
+                            {applicantName} • {application?.applicant?.email || '—'}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>Applicant Phone</dt>
+                          <dd>{application?.applicant?.phone || '—'}</dd>
+                        </div>
+                        <div>
+                          <dt>Address</dt>
+                          <dd>
+                            {formatFullAddress(address)} •{' '}
+                            {address?.city || 'New Nubaria City'}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>Submitted</dt>
+                          <dd>
+                            {formatDate(application?.submittedAt || application?.createdAt)}
+                          </dd>
+                        </div>
+                        {application?.reviewedAt && (
+                          <div>
+                            <dt>Reviewed</dt>
+                            <dd>{formatDate(application.reviewedAt)}</dd>
+                          </div>
+                        )}
+                        {application?.rejectionReason && (
+                          <div>
+                            <dt>Rejection Reason</dt>
+                            <dd>{application.rejectionReason}</dd>
+                          </div>
+                        )}
+                        {application?.restaurantId && (
+                          <div>
+                            <dt>Restaurant ID</dt>
+                            <dd>{application.restaurantId}</dd>
+                          </div>
+                        )}
+                      </dl>
+
+                      <div className="admin-detail-section">
+                        <div className="admin-detail-section-head">
+                          <h3>Documents</h3>
+                          <span>{documents.length} file(s)</span>
+                        </div>
+
+                        {documents.length === 0 ? (
+                          <p className="admin-kpi-note">
+                            No documents on this application.
+                          </p>
+                        ) : (
+                          <div
+                            style={{
+                              display: 'flex',
+                              flexDirection: 'column',
+                              gap: '8px',
+                            }}
+                          >
+                            {documents.map((doc) => {
+                              const docId = doc?._id || doc?.documentId || doc?.id
+                              const docKey = `${id}:${docId}`
+                              const uploaded =
+                                doc?.status === 'uploaded' || Boolean(doc?.uploadedAt)
+                              return (
+                                <div
+                                  key={docId || doc?.originalName}
+                                  style={{
+                                    display: 'flex',
+                                    flexWrap: 'wrap',
+                                    alignItems: 'center',
+                                    justifyContent: 'space-between',
+                                    gap: '8px',
+                                  }}
+                                >
+                                  <div>
+                                    <strong style={{ fontSize: '12px' }}>
+                                      {formatLabel(doc?.kind)}:{' '}
+                                      {doc?.originalName || 'Document'}
+                                    </strong>
+                                    <div className="admin-kpi-note">
+                                      {doc?.contentType || '—'} •{' '}
+                                      {doc?.sizeBytes
+                                        ? `${(
+                                            Number(doc.sizeBytes) /
+                                            (1024 * 1024)
+                                          ).toFixed(2)} MB`
+                                        : '—'}
+                                    </div>
+                                  </div>
+                                  <div
+                                    style={{
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      gap: '8px',
+                                    }}
+                                  >
+                                    <StatusBadge tone={uploaded ? 'approved' : 'pending'}>
+                                      {uploaded
+                                        ? 'Uploaded'
+                                        : formatLabel(doc?.status || 'pending upload')}
+                                    </StatusBadge>
+                                    <button
+                                      type="button"
+                                      className="admin-row-btn"
+                                      disabled={
+                                        !uploaded || !docId || documentBusyKey === docKey
+                                      }
+                                      onClick={() => handleDownloadDocument(application, doc)}
+                                    >
+                                      {documentBusyKey === docKey
+                                        ? 'Opening...'
+                                        : 'Open Document'}
+                                    </button>
+                                  </div>
+                                </div>
+                              )
+                            })}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="admin-detail-section">
+                        <div className="admin-detail-section-head">
+                          <h3>Actions</h3>
+                          <span>Approve or reject this partner request</span>
+                        </div>
+
+                        {status === 'pending' && rejectTargetId !== id && (
+                          <div className="admin-action-buttons">
+                            <button
+                              type="button"
+                              className="admin-btn admin-btn-approve"
+                              disabled={Boolean(applicationActionBusyId)}
+                              onClick={() => handleApproveApplication(application)}
+                            >
+                              {busy ? 'Approving...' : 'Approve'}
+                            </button>
+                            <button
+                              type="button"
+                              className="admin-btn admin-btn-suspend"
+                              disabled={Boolean(applicationActionBusyId)}
+                              onClick={() => handleOpenReject(application)}
+                            >
+                              Reject
+                            </button>
+                            <button
+                              type="button"
+                              className="admin-btn admin-btn-ghost"
+                              disabled={applicationDetailLoading}
+                              onClick={() => handleViewApplication(application)}
+                            >
+                              {applicationDetailLoading ? 'Loading...' : 'View Details'}
+                            </button>
+                          </div>
+                        )}
+
+                        {status === 'pending' && rejectTargetId === id && (
+                          <form onSubmit={(event) => handleSubmitReject(event, id)} noValidate>
+                            <label
+                              className="admin-reason-label"
+                              htmlFor={`admin-reject-reason-${id}`}
+                            >
+                              Rejection Reason
+                            </label>
+                            <textarea
+                              id={`admin-reject-reason-${id}`}
+                              value={rejectReason}
+                              onChange={(event) => setRejectReason(event.target.value)}
+                              placeholder="3 to 500 characters. The applicant will see this reason."
+                              maxLength={500}
+                              disabled={busy}
+                            />
+                            <div className="admin-action-buttons">
+                              <button
+                                type="submit"
+                                className="admin-btn admin-btn-suspend"
+                                disabled={busy}
+                              >
+                                {busy ? 'Rejecting...' : 'Confirm Reject'}
+                              </button>
+                              <button
+                                type="button"
+                                className="admin-btn admin-btn-ghost"
+                                disabled={busy}
+                                onClick={handleCancelReject}
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </form>
+                        )}
+
+                        {status !== 'pending' && (
+                          <p className="admin-kpi-note">
+                            This application was already {formatLabel(status).toLowerCase()}.
+                          </p>
+                        )}
+                      </div>
+                    </article>
+                  )
+                })}
+              </div>
+            </section>
+          </>
         )}
 
       </main>

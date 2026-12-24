@@ -3,6 +3,8 @@ import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom'
 import Navbar from '../components/layout/Navbar'
 import Footer from '../components/layout/Footer'
 import { getMyOrderById } from '../services/orderService'
+import FoodImage from '../components/FoodImage'
+import { getMenuItemImage } from '../utils/foodAssets'
 import './OrderConfirmationPage.css'
 
 const STATUS_META = {
@@ -529,15 +531,28 @@ function OrderConfirmationPage() {
                               ? Number(item.priceCents) * qty
                               : null)
                         const formattedLine = formatCents(lineCents)
+                        const itemImage = getMenuItemImage(item, {
+                          name: item?.name || item?.itemName,
+                        })
 
                         return (
                           <div
                             className="order-item-row"
                             key={item?._id || item?.id || `${item?.name}-${idx}`}
                           >
-                            <span className="order-item-name">
-                              <span className="order-item-qty">{qty}×</span>{' '}
-                              {item?.name || item?.itemName || 'Menu Item'}
+                            <span className="order-item-main">
+                              <span className="order-item-thumb">
+                                <FoodImage
+                                  src={itemImage.src}
+                                  fallback={itemImage.fallback}
+                                  alt={item?.name || item?.itemName || 'Menu item'}
+                                  loading="lazy"
+                                />
+                              </span>
+                              <span className="order-item-name">
+                                <span className="order-item-qty">{qty}×</span>{' '}
+                                {item?.name || item?.itemName || 'Menu Item'}
+                              </span>
                             </span>
                             {formattedLine !== null && (
                               <span className="order-item-price">

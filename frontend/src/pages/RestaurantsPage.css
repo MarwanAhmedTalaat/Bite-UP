@@ -114,17 +114,100 @@
   background-color: #d77991;
   color: white;
 }
-.restaurants-page .listing-card .listing-image {
-  height: 190px;
-  width: 100%;
-  background: linear-gradient(135deg, #ffd5b8, #f6a77d);
+.restaurants-page .listing-card {
+  height: 100%;
   display: flex;
-  align-items: center;
-  justify-content: center;
+  flex-direction: column;
+  background: #ffffff;
+  border: 1px solid #eee2dd;
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 4px 12px rgba(214, 51, 132, 0.06);
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
+}
+
+.restaurants-page .listing-card:hover {
+  transform: translateY(-5px);
+  box-shadow: 0 12px 25px rgba(214, 51, 132, 0.14);
+}
+
+.restaurants-page .listing-card .listing-image {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  height: auto;
+  background: linear-gradient(135deg, #ffd5b8, #f6a77d);
+  overflow: hidden;
   position: relative;
 }
+
+.restaurants-page .listing-card .listing-image img {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: cover;
+  transition: transform 0.45s ease;
+}
+
+.restaurants-page .listing-card:hover .listing-image img {
+  transform: scale(1.06);
+}
+
+.restaurants-page .listing-card .listing-image small {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #8b1e3f;
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.restaurants-page .listing-card .listing-info {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 20px;
+}
+
+.restaurants-page .listing-card .listing-category {
+  align-self: flex-start;
+  color: #bd5e78;
+  background-color: #FCE4EF;
+  padding: 5px 12px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 700;
+  margin-bottom: 10px;
+}
+
+.restaurants-page .listing-card .listing-info h5 {
+  font-size: 19px;
+  font-weight: 700;
+  color: #29212a;
+  margin-bottom: 8px;
+}
+
+.restaurants-page .listing-card .listing-info p {
+  color: #777;
+  font-size: 14px;
+  line-height: 1.6;
+  margin-bottom: 14px;
+}
+
+.restaurants-page .listing-card .listing-details {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: #666;
+  margin-bottom: 16px;
+}
+
 .restaurants-page .listing-card .listing-button {
   width: 100%;
+  margin-top: auto;
   background-color: #d77991;
   color: white;
   border: none;

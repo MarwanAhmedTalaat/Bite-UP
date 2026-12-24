@@ -22,6 +22,81 @@ export async function getRestaurants() {
   return unwrapEnvelope(response)?.restaurants || []
 }
 
+// Get a public restaurant by ID
+export async function getPublicRestaurant(restaurantId) {
+  const response = await apiRequest(
+    `/restaurants/${encodeURIComponent(restaurantId)}`,
+    {
+      method: 'GET',
+    }
+  )
+
+  const data = unwrapEnvelope(response)
+  return data?.restaurant ?? data
+}
+
+// Public menu categories (customer and guest discovery)
+export async function getPublicMenuCategories(restaurantId) {
+  const response = await apiRequest(
+    `/restaurants/${encodeURIComponent(restaurantId)}/menu/categories`,
+    {
+      method: 'GET',
+    }
+  )
+
+  return unwrapEnvelope(response)?.categories || []
+}
+
+// Public menu items and combos (customer and guest discovery)
+export async function getPublicMenuItems(restaurantId, filters = {}) {
+  const query = buildQuery({
+    categoryId: filters.categoryId,
+  })
+
+  const response = await apiRequest(
+    `/restaurants/${encodeURIComponent(restaurantId)}/menu/items${query}`,
+    {
+      method: 'GET',
+    }
+  )
+
+  return unwrapEnvelope(response)?.items || []
+}
+
+// Public offers for a restaurant
+export async function getPublicRestaurantOffers(restaurantId) {
+  const response = await apiRequest(
+    `/restaurants/${encodeURIComponent(restaurantId)}/offers/public`,
+    {
+      method: 'GET',
+    }
+  )
+
+  return unwrapEnvelope(response)?.offers || []
+}
+
+// Public reviews for a restaurant
+export async function getPublicRestaurantReviews(restaurantId, filters = {}) {
+  const query = buildQuery({
+    page: filters.page,
+    limit: filters.limit,
+  })
+
+  const response = await apiRequest(
+    `/restaurants/${encodeURIComponent(restaurantId)}/reviews${query}`,
+    {
+      method: 'GET',
+    }
+  )
+
+  const data = unwrapEnvelope(response)
+  return {
+    reviews: data?.reviews || [],
+    summary: data?.summary || null,
+    pagination: data?.pagination || null,
+  }
+}
+
 // Get restaurants owned by the logged-in user
 export async function getMyRestaurants() {
   const response = await apiRequest('/restaurants/mine', {

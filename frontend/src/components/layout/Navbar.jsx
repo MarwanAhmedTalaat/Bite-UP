@@ -5,10 +5,12 @@ import {
   clearAuth,
   getRoleFromAccessToken,
   getStoredUser,
+  isAccountUnavailableError,
   normalizeRole,
   storeUser,
 } from '../../services/api'
 import { getCurrentUser, logout } from '../../services/authService'
+import { isValidAvatarUrl } from '../../services/profileService'
 import './Navbar.css'
 
 function getInitials(user) {
@@ -96,9 +98,17 @@ function Navbar() {
       } catch (err) {
         if (!active) return
 
-        if (err?.status === 401 || err?.status === 403) {
+        if (import.meta.env.DEV) {
+          console.error('Navbar session sync failed:', err)
+        }
+
+        // Only clear the session when the account itself is unavailable.
+        // A transient 401/403 or network error keeps the stored user.
+        if (isAccountUnavailableError(err)) {
           clearAuth()
           setUser(null)
+        } else {
+          setUser(readStoredUserWithRole())
         }
       }
     }
@@ -294,7 +304,7 @@ function Navbar() {
                   aria-label="Account menu"
                   onClick={() => setMenuOpen((open) => !open)}
                 >
-                  {user.avatar ? (
+                  {isValidAvatarUrl(user.avatar) ? (
                     <img
                       src={user.avatar}
                       alt={getDisplayName(user)}
